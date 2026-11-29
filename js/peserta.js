@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
-  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129161056";
+  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
+} from "./common.js?v=20261129172033";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -325,7 +325,8 @@ function tick() {
   if (me && s.phase !== faseTampil) { renderSig = ""; render(); }   // buka soal/buzzer tepat waktu
   const aktif = ["open", "ready", "buzz", "answering"].includes(s.phase);
   if (s.phase === "countdown" && $("hpHitung")) $("hpHitung").textContent = isPaused(s) ? "⏸" : Math.max(1, Math.ceil(secondsLeft(s)));
-  $("timer").textContent = s.phase === "countdown" ? "" : aktif ? `${isPaused(s) ? "⏸" : "⏱"} ${Math.ceil(secondsLeft(s))}` : "";
+  const sisa = tanpaBatas(s, settingsOf(room)) ? "∞" : Math.ceil(secondsLeft(s));
+  $("timer").textContent = s.phase === "countdown" ? "" : aktif ? `${isPaused(s) ? "⏸" : "⏱"} ${sisa}` : "";
 }
 setInterval(tick, 150);
 

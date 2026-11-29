@@ -1,9 +1,9 @@
 import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
-  settingsOf, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129161056";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129161056";
+  settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
+} from "./common.js?v=20261129172033";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129172033";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -156,7 +156,9 @@ $("formSet").onsubmit = async (e) => {
   e.preventDefault();
   const v = {};
   SET_KEYS.forEach((k) => v[k] = k === "musik" ? $(k).checked : k === "s2Points" ? $(k).value.replace(/\s/g, "") : Math.max(0, Number($(k).value) || 0));
-  await set(ref(db, `rooms/${code}/settings`), v); toast("Pengaturan disimpan");
+  ["s1Time", "s2Time", "s3AnswerTime"].forEach((k) => { v[k] = Math.max(WAKTU_MIN, v[k]); $(k).value = v[k]; });
+  await set(ref(db, `rooms/${code}/settings`), v);
+  toast(v.s3BuzzTime === 0 ? "Pengaturan disimpan · buzzer sesi 3 TANPA BATAS (tutup manual dengan tombol Tutup)" : "Pengaturan disimpan");
 };
 $("setDefault").onclick = () => { SET_KEYS.forEach((k) => { if (k === "musik") $(k).checked = DEFAULT_SETTINGS[k]; else $(k).value = DEFAULT_SETTINGS[k]; }); $("volTeks").textContent = $("musikVol").value; };
 // musik: langsung tersimpan tanpa menekan Simpan, agar bisa diatur saat lomba berjalan
@@ -635,7 +637,7 @@ async function finalizeS2(judged) {
 async function openBuzz() {
   const st = settingsOf(room), s = S();
   if (s.phase !== "ready" || room.buzz?.[s.qid]?.[s.buzzKey]) return;   // sudah ada yang menekan
-  await update(R(), { "state/paused": null, "state/pausedLeft": null, "state/phase": "buzz", "state/endsAt": s.endsAt + st.s3BuzzTime * 1000, "state/msg": "Buzzer dibuka! Tekan secepatnya" });
+  await update(R(), { "state/paused": null, "state/pausedLeft": null, "state/phase": "buzz", "state/endsAt": s.endsAt + buzzMs(st), "state/msg": "Buzzer dibuka! Tekan secepatnya" });
 }
 
 async function setAnswering(team) {
@@ -746,7 +748,8 @@ const FASE = {
 function renderStatus() {
   if (!room) return;
   const s = S();
-  const sisa = ["countdown", "open", "ready", "buzz", "answering"].includes(s.phase) ? ` · ${s.paused ? "⏸ DIJEDA, sisa" : "⏱"} ${Math.ceil(secondsLeft(s))} dtk` : "";
+  const sisa = tanpaBatas(s, settingsOf(room)) ? ` · ${s.paused ? "⏸ DIJEDA · " : ""}⏱ ∞ tanpa batas (tekan Tutup bila tak ada yang menekan)`
+    : ["countdown", "open", "ready", "buzz", "answering"].includes(s.phase) ? ` · ${s.paused ? "⏸ DIJEDA, sisa" : "⏱"} ${Math.ceil(secondsLeft(s))} dtk` : "";
   let extra = "";
   if (s.phase === "open" && s.qid) {
     const ans = room.answers?.[s.qid] || {};

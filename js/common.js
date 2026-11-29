@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129161056";
+import { firebaseConfig } from "./firebase-config.js?v=20261129172033";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -58,8 +58,23 @@ export const DEFAULT_SETTINGS = {
   musikVol: 35             // volume musik latar (0-100)
 };
 
+// Waktu soal/menjawab minimal 5 detik: angka 0 tidak boleh membuat soal langsung hangus
+// atau jawaban sesi 3 langsung dianggap salah (minus poin).
+export const WAKTU_MIN = 5;
 export function settingsOf(room) {
-  return Object.assign({}, DEFAULT_SETTINGS, (room && room.settings) || {});
+  const st = Object.assign({}, DEFAULT_SETTINGS, (room && room.settings) || {});
+  ["s1Time", "s2Time", "s3AnswerTime"].forEach((k) => { st[k] = Math.max(WAKTU_MIN, Number(st[k]) || 0); });
+  return st;
+}
+
+// Sesi 3: waktu buzzer 0 = TANPA BATAS (buzzer terbuka sampai ada yang menekan atau operator menekan Tutup).
+export const TANPA_BATAS_MS = 6 * 3600 * 1000;
+export function buzzMs(st) {
+  const v = st && st.s3BuzzTime != null ? Number(st.s3BuzzTime) : 15;
+  return v > 0 ? v * 1000 : TANPA_BATAS_MS;
+}
+export function tanpaBatas(s, st) {
+  return !!s && s.phase === "buzz" && buzzMs(st) === TANPA_BATAS_MS;
 }
 
 export function esc(s) {
@@ -216,7 +231,7 @@ export function efektif(s, st) {
     return efektif(t, st);
   }
   if (s.phase === "ready" && now >= s.endsAt) {
-    return { ...s, phase: "buzz", endsAt: s.endsAt + ((st && st.s3BuzzTime) || 15) * 1000 };
+    return { ...s, phase: "buzz", endsAt: s.endsAt + buzzMs(st) };
   }
   return s;
 }

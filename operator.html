@@ -7,7 +7,7 @@
   <title>Operator · Cerdas Cermat MDIIA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261129161056">
+  <link rel="stylesheet" href="css/style.css?v=20261129172033">
 </head>
 <body>
   <div class="topbar">
@@ -112,16 +112,16 @@
           <form id="formSet" class="stack small">
             <div class="grid two">
               <div><label>Sesi 1: poin benar</label><input type="number" id="s1Correct"></div>
-              <div><label>Sesi 1: waktu (detik)</label><input type="number" id="s1Time"></div>
+              <div><label>Sesi 1: waktu (detik, min. 5)</label><input type="number" id="s1Time"></div>
               <div><label>Sesi 1: soal per amplop</label><input type="number" id="s1PerTeam"></div>
               <div></div>
               <div><label>Sesi 2: poin benar ke-1,2,3,4</label><input type="text" id="s2Points"></div>
-              <div><label>Sesi 2: waktu (detik)</label><input type="number" id="s2Time"></div>
+              <div><label>Sesi 2: waktu (detik, min. 5)</label><input type="number" id="s2Time"></div>
               <div><label>Sesi 3: poin benar</label><input type="number" id="s3Correct"></div>
               <div><label>Sesi 3: pengurangan jika salah</label><input type="number" id="s3Wrong"></div>
               <div><label>Sesi 3: jeda baca soal (detik)</label><input type="number" id="s3Delay"></div>
-              <div><label>Sesi 3: waktu buzzer (detik)</label><input type="number" id="s3BuzzTime"></div>
-              <div><label>Sesi 3: waktu menjawab (detik)</label><input type="number" id="s3AnswerTime"></div>
+              <div><label>Sesi 3: waktu buzzer (detik, 0 = tanpa batas)</label><input type="number" id="s3BuzzTime" min="0"></div>
+              <div><label>Sesi 3: waktu menjawab (detik, min. 5)</label><input type="number" id="s3AnswerTime"></div>
             </div>
             <div class="grid two">
               <div><label>Hitung mundur sebelum soal (detik, 0 = tanpa)</label><input type="number" id="hitungMundur"></div>
@@ -136,6 +136,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/operator.js?v=20261129161056"></script>
+  <script type="module" src="js/operator.js?v=20261129172033"></script>
 </body>
 </html>

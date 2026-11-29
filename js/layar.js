@@ -1,7 +1,7 @@
 import {
-  daftar, ensureAnon, watchPublicRoom, pesanGagal, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft,
+  daftar, ensureAnon, watchPublicRoom, pesanGagal, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft, tanpaBatas,
   isPaused, efektif, serverNow, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
-} from "./common.js?v=20261129161056";
+} from "./common.js?v=20261129172033";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
@@ -391,6 +391,13 @@ function tick() {
   const aktif = ["open", "ready", "buzz", "answering"].includes(s.phase);
   ring.style.visibility = aktif ? "visible" : "hidden";
   if (!aktif) return;
+  if (tanpaBatas(s, settingsOf(room))) {
+    $("ringArc").setAttribute("stroke-dashoffset", "0");
+    $("ringNum").textContent = "∞";
+    ring.classList.remove("kritis");
+    ring.classList.toggle("jeda", isPaused(s));
+    return;
+  }
   const left = secondsLeft(s);
   totals[phaseKey] = Math.max(totals[phaseKey] || 0, left);
   const frac = totals[phaseKey] ? left / totals[phaseKey] : 0;

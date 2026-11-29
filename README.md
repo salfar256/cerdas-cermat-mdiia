@@ -22,6 +22,8 @@ Alamat setelah aktif: **https://salfar256.github.io/cerdas-cermat-mdiia/**
   Isi amplop dibagi otomatis dengan komposisi tipe soal yang sama di setiap amplop; atau isi kolom **amplop** di bank soal untuk menyusun sendiri.
 - **Sesi 2 – Adu Cepat:** semua kelompok menjawab. Hanya jawaban benar yang diurutkan berdasarkan waktu masuk ke server: **+100 / +80 / +60 / +40**. Salah = 0. Waktu 20 detik.
 - **Sesi 3 – Rebutan:** jeda baca soal 3 detik, lalu tombol dibuka 15 detik. Yang pertama menekan menjawab dalam 10 detik. Benar **+100**, salah **−50**, lalu kelompok itu terkunci dan rebutan dibuka lagi untuk kelompok lain.
+  - Waktu buzzer **0 = tanpa batas**: buzzer tetap terbuka sampai ada yang menekan; jika tidak ada, operator menekan **Tutup** (soal hangus tanpa poin). Layar & HP menampilkan ⏱ ∞.
+  - Waktu soal sesi 1, sesi 2, dan waktu menjawab sesi 3 minimal **5 detik** (angka di bawah itu otomatis dinaikkan) agar soal tidak langsung hangus dan penjawab tidak langsung kena minus.
 
 **Tipe soal:**
 - **Pilihan ganda (pg):** dinilai otomatis.
