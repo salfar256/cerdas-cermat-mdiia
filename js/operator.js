@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129172033";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129172033";
+} from "./common.js?v=20261129172650";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129172650";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -380,15 +380,20 @@ $("btnMulai").onclick = async () => {
     state.phase = "open"; state.endsAt = serverNow() + (st.s2Time + durAudio) * 1000;
     state.msg = "Semua kelompok jawab secepatnya!";
   } else {
-    state.phase = "ready"; state.endsAt = serverNow() + Math.max(st.s3Delay, durAudio + 1) * 1000;
-    state.msg = "Baca soal... buzzer segera dibuka";
+    // jeda baca 0 = buzzer langsung terbuka bersamaan dengan munculnya soal (soal audio tetap menunggu audio selesai)
+    const jedaBaca = durAudio ? Math.max(st.s3Delay, durAudio + 1) : Math.max(0, st.s3Delay);
+    state.phase = "ready"; state.endsAt = serverNow() + jedaBaca * 1000;
+    state.msg = jedaBaca ? "Baca soal... buzzer segera dibuka" : "Buzzer dibuka! Tekan secepatnya";
   }
-  if (st.hitungMundur > 0) {
+  // Tanpa hitung mundur & tanpa jeda baca: tetap ada 1 detik "bersiap" agar soal + buzzer
+  // muncul di semua HP pada milidetik yang sama (bukan menurut cepat-lambatnya sinyal tiap HP).
+  const hitung = st.hitungMundur > 0 ? st.hitungMundur : (state.phase === "ready" && state.endsAt - serverNow() < 1000 ? 1 : 0);
+  if (hitung > 0) {
     // tahan dulu di fase hitung mundur; mesin akan membuka fase berikutnya
     state.nextPhase = state.phase;
     state.nextDur = Math.round((state.endsAt - serverNow()) / 1000);
     state.phase = "countdown";
-    state.endsAt = serverNow() + st.hitungMundur * 1000;
+    state.endsAt = serverNow() + hitung * 1000;
   }
   Object.assign(upd, {
     state,
@@ -575,7 +580,7 @@ const ansStr = (a) => (a ? (a.choice ?? a.text ?? null) : null);
 async function afterCountdown() {
   const s = S();
   // pakai waktu yang sudah direncanakan (sama dengan yang dihitung HP), bukan waktu operator memproses
-  await update(R(), { "state/phase": s.nextPhase || "open", "state/endsAt": s.endsAt + (s.nextDur || 30) * 1000,
+  await update(R(), { "state/phase": s.nextPhase || "open", "state/endsAt": s.endsAt + (s.nextDur ?? 30) * 1000,
     "state/openedAt": s.endsAt, "state/paused": null, "state/pausedLeft": null });
 }
 
