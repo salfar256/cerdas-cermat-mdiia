@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam, APP_VERSI, pantauVersi, FASE_AKTIF, tahanJamSaat
-} from "./common.js?v=20261129204133";
+} from "./common.js?v=20261129211513";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -274,7 +274,9 @@ function render() {
       : msg("❌", r.points < 0 ? `Salah (${r.points})` : "Salah", r.choice === "(lisan)" ? "" : `Jawaban Anda: ${teks(r.choice)}`);
     else if (s.session === 1 && s.turnTeam !== me) hasil = msg("📋", `Jawaban benar: ${key}`, esc(s.msg || ""));
     else hasil = msg("⌛", "Tidak menjawab", s.session === 3 ? "" : "Waktu habis");
-    h = hasil + `<div class="center"><span class="pill">Kunci: ${isian ? teks(key) : `${key} · ${teks(c[String(key).toLowerCase()] || "")}`}</span></div>`;
+    // soal tetap ditampilkan saat hasil diumumkan, agar kelompok yang tidak mendapat giliran
+    // (atau yang HP-nya sedikit terlambat) tetap bisa membaca soalnya walau giliran menjawab sangat cepat
+    h = hasil + `<div class="center"><span class="pill">Kunci: ${isian ? teks(key) : `${key} · ${teks(c[String(key).toLowerCase()] || "")}`}</span></div>` + soalBox;
   }
   const ketik = $("isianTxt")?.value || "";
   if (room._aturanLama) h = `<div class="jeda-banner" style="background:#fde2e4;color:var(--merah)">⚠️ Aturan database belum diperbarui. Minta operator mem-Publish ulang Rules di Firebase.</div>` + h;
