@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129172650";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129172650";
+} from "./common.js?v=20261129174757";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129174757";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -385,9 +385,9 @@ $("btnMulai").onclick = async () => {
     state.phase = "ready"; state.endsAt = serverNow() + jedaBaca * 1000;
     state.msg = jedaBaca ? "Baca soal... buzzer segera dibuka" : "Buzzer dibuka! Tekan secepatnya";
   }
-  // Tanpa hitung mundur & tanpa jeda baca: tetap ada 1 detik "bersiap" agar soal + buzzer
+  // Tanpa hitung mundur & tanpa jeda baca: tetap ada 2 detik "bersiap" agar soal + buzzer
   // muncul di semua HP pada milidetik yang sama (bukan menurut cepat-lambatnya sinyal tiap HP).
-  const hitung = st.hitungMundur > 0 ? st.hitungMundur : (state.phase === "ready" && state.endsAt - serverNow() < 1000 ? 1 : 0);
+  const hitung = st.hitungMundur > 0 ? st.hitungMundur : (state.phase === "ready" && state.endsAt - serverNow() < 2000 ? 2 : 0);
   if (hitung > 0) {
     // tahan dulu di fase hitung mundur; mesin akan membuka fase berikutnya
     state.nextPhase = state.phase;
@@ -876,6 +876,12 @@ function badgeStatus(t) {
     : st.online === false ? `<span class="badge-st putus">📴 terputus</span>`
     : `<span class="badge-st siap">✅ siap</span>`;
   if (st.pelanggaran) b += `<span class="badge-st catat">⚠️ ${st.pelanggaran}× keluar</span>`;
+  const sg = st.sinyal;
+  if (sg && sg.rtt != null) {
+    const buruk = sg.rtt > 300 || sg.sinkron === false;
+    b += `<span class="badge-st ${buruk ? "pergi" : "siap"}" title="Waktu bolak-balik sinyal HP ke server">📶 ${sg.rtt} ms${sg.sinkron === false ? " (jam belum sinkron)" : ""}</span>`;
+  }
+  if (sg && sg.telat > 150) b += `<span class="badge-st pergi" title="Data soal tiba di HP ini setelah jadwal buka">🐢 soal tiba ${(sg.telat / 1000).toFixed(1)} dtk terlambat</span>`;
   return b;
 }
 

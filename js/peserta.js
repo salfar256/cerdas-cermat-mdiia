@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
-  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129172650";
+  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam
+} from "./common.js?v=20261129174757";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -46,8 +46,27 @@ async function join(c) {
     show("vMain");
     subAnswer();
     render();
+    laporSinyal(room.state);
   });
 }
+
+// Laporan ke operator: kualitas sinyal HP & apakah soal/buzzer tiba terlambat dari jadwal bukanya.
+let _laporKunci = null, _laporRtt = null;
+function laporSinyal(s) {
+  if (!me || !code) return;
+  const j = infoJam();
+  const kunci = s?.qid ? `${s.runId}|${s.buzzKey}|${s.phase === "countdown" ? "cd" : s.phase}` : null;
+  const data = {};
+  if (kunci && kunci !== _laporKunci && ["countdown", "ready", "open"].includes(s.phase) && !isPaused(s)) {
+    _laporKunci = kunci;
+    const buka = s.phase === "countdown" ? s.endsAt + (s.nextPhase === "ready" ? (s.nextDur || 0) * 1000 : 0)
+      : s.phase === "ready" ? s.endsAt : (typeof s.openedAt === "number" ? s.openedAt : null);
+    if (buka) data.telat = Math.max(0, Math.round(serverNow() - buka));
+  }
+  if (j.rtt !== _laporRtt) { _laporRtt = j.rtt; data.rtt = j.rtt; data.sinkron = j.tersinkron; }
+  if (Object.keys(data).length) update(ref(db, `rooms/${code}/status/${me}/sinyal`), data).catch(() => {});
+}
+setInterval(() => { if (room?.state) laporSinyal(room.state); }, 5000);
 
 function renderPick() {
   $("timPick").innerHTML = teamList(room).map((t) => `

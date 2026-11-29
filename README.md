@@ -22,7 +22,7 @@ Alamat setelah aktif: **https://salfar256.github.io/cerdas-cermat-mdiia/**
   Isi amplop dibagi otomatis dengan komposisi tipe soal yang sama di setiap amplop; atau isi kolom **amplop** di bank soal untuk menyusun sendiri.
 - **Sesi 2 – Adu Cepat:** semua kelompok menjawab. Hanya jawaban benar yang diurutkan berdasarkan waktu masuk ke server: **+100 / +80 / +60 / +40**. Salah = 0. Waktu 20 detik.
 - **Sesi 3 – Rebutan:** jeda baca soal 3 detik, lalu tombol dibuka 15 detik. Yang pertama menekan menjawab dalam 10 detik. Benar **+100**, salah **−50**, lalu kelompok itu terkunci dan rebutan dibuka lagi untuk kelompok lain.
-  - Jeda baca soal **0** = buzzer langsung terbuka bersamaan dengan munculnya soal (setelah hitung mundur 3-2-1; jika hitung mundur juga 0, ada 1 detik "bersiap" agar semua HP serentak). Soal audio tetap menunggu audio selesai.
+  - Jeda baca soal **0** = buzzer langsung terbuka bersamaan dengan munculnya soal (setelah hitung mundur 3-2-1; jika hitung mundur juga 0, ada 2 detik "bersiap" agar semua HP serentak). Soal audio tetap menunggu audio selesai.
   - Waktu buzzer **0 = tanpa batas**: buzzer tetap terbuka sampai ada yang menekan; jika tidak ada, operator menekan **Tutup** (soal hangus tanpa poin). Layar & HP menampilkan ⏱ ∞.
   - Waktu soal sesi 1, sesi 2, dan waktu menjawab sesi 3 minimal **5 detik** (angka di bawah itu otomatis dinaikkan) agar soal tidak langsung hangus dan penjawab tidak langsung kena minus.
 
@@ -41,6 +41,8 @@ Satu paket boleh mencampur ketiganya.
 - 📊 Rekap sesi: tabel skor per sesi. Layar juara dengan podium naik dan musik pembukaan.
 
 **Tombol SIAP & pengawasan:** setelah memilih kelompok, peserta menekan SAYA SIAP. Sejak itu, jika HP/laptop peserta berpindah tab, membuka aplikasi lain, atau mengunci layar, operator langsung mendapat peringatan (banner merah, status kelompok, catatan) dan peserta melihat peringatan saat kembali. Jumlah pelanggaran tercatat per kelompok.
+
+**Jam serentak:** setiap HP, layar, dan operator menyinkronkan jamnya sendiri ke jam server Firebase (beberapa kali pengukuran, diambil yang sinyalnya tercepat, diulang tiap 45 detik). Perkiraan bawaan Firebase bisa meleset ratusan milidetik dan berbeda antar-HP; dengan sinkronisasi ini soal & buzzer menyala bersamaan. Di panel operator, setiap kelompok menampilkan **📶 … ms** (waktu bolak-balik sinyal; merah bila > 300 ms) dan **🐢** bila data soal tiba di HP itu setelah jadwal buka.
 
 **Jeda waktu:** tombol ⏸ di operator membekukan timer di semua layar dan HP; tekan ▶ untuk melanjutkan dari sisa waktu yang sama.
 

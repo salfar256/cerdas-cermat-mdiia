@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129172650";
+import { firebaseConfig } from "./firebase-config.js?v=20261129174757";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -27,9 +27,51 @@ export {
 };
 
 // ---- Jam server (agar timer semua perangkat sama) ----
-let _offset = 0;
-onValue(ref(db, ".info/serverTimeOffset"), (s) => { _offset = s.val() || 0; });
-export const serverNow = () => Date.now() + _offset;
+// Perkiraan bawaan Firebase (.info/serverTimeOffset) hanya diukur sekali saat tersambung dan
+// tidak memperhitungkan lama perjalanan sinyal, sehingga bisa meleset ratusan milidetik dan berbeda
+// antar-HP. Karena itu jam disinkronkan sendiri: beberapa kali minta waktu server, ambil pengukuran
+// dengan perjalanan sinyal tercepat (ralat ≤ setengah waktu bolak-balik), dan diulang berkala.
+let _offsetInfo = 0, _offsetSync = null, _rtt = null, _syncAt = 0, _syncJalan = false;
+onValue(ref(db, ".info/serverTimeOffset"), (s) => { _offsetInfo = s.val() || 0; });
+export const serverNow = () => Date.now() + (_offsetSync ?? _offsetInfo);
+export const infoJam = () => ({ rtt: _rtt, tersinkron: _offsetSync != null, selisih: _offsetSync != null ? Math.round(_offsetSync - _offsetInfo) : null });
+
+async function ambilWaktuServer(uid, token) {
+  const url = `${firebaseConfig.databaseURL.replace(/\/$/, "")}/jam/${uid}.json?auth=${encodeURIComponent(token)}`;
+  const t0 = performance.now(), w0 = Date.now();
+  const r = await fetch(url, { method: "PUT", body: JSON.stringify({ ".sv": "timestamp" }), cache: "no-store" });
+  const rtt = performance.now() - t0;
+  if (!r.ok) throw new Error("jam " + r.status);
+  let v = await r.json();
+  if (typeof v !== "number") v = await (await fetch(url, { cache: "no-store" })).json();
+  if (typeof v !== "number") throw new Error("jam: bukan angka");
+  return { rtt, offset: v - (w0 + rtt / 2) };
+}
+export async function sinkronJam(n = 6) {
+  const u = auth.currentUser;
+  if (!u || _syncJalan) return;
+  _syncJalan = true;
+  try {
+    const token = await u.getIdToken();
+    const hasil = [];
+    for (let i = 0; i < n; i++) {
+      try { hasil.push(await ambilWaktuServer(u.uid, token)); } catch (e) { if (!hasil.length && i >= 1) break; }
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    if (hasil.length) {
+      const terbaik = hasil.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+      // pakai hasil baru bila lebih akurat, atau bila hasil lama sudah lebih dari 1 menit
+      if (_rtt == null || terbaik.rtt <= _rtt * 1.5 || Date.now() - _syncAt > 60000) {
+        _offsetSync = terbaik.offset; _rtt = Math.round(terbaik.rtt); _syncAt = Date.now();
+      }
+    }
+  } catch (e) { /* tetap memakai perkiraan bawaan Firebase */ }
+  finally { _syncJalan = false; }
+}
+onAuthStateChanged(auth, (u) => { if (u) sinkronJam(); });
+setInterval(() => { if (!document.hidden) sinkronJam(4); }, 45000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sinkronJam(4); });
+onValue(ref(db, ".info/connected"), (s) => { if (s.val() === true) setTimeout(() => sinkronJam(4), 500); });
 
 // ---- Konstanta ----
 export const SESI_NAMA = {
