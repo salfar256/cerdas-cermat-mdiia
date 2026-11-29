@@ -2,8 +2,8 @@ import {
   auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129140616";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129140616";
+} from "./common.js?v=20261129141537";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129141537";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -421,7 +421,16 @@ function engine() {
     }
   }
 }
-setInterval(() => { engine(); renderStatus(); }, 250);
+// Timer mesin berjalan di Web Worker: tetap tepat waktu walau tab operator tidak sedang dilihat
+// (Chrome memperlambat setInterval di tab latar belakang).
+try {
+  const w = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 250);"], { type: "text/javascript" })));
+  w.onmessage = () => { engine(); renderStatus(); };
+} catch (e) {
+  setInterval(() => { engine(); renderStatus(); }, 250);
+}
+let opTerhubung = true;
+setTimeout(() => onValue(ref(db, ".info/connected"), (s) => { opTerhubung = s.val() === true; if (room) cekPeringatan(); }), 2500);
 
 // Soal isian & lisan dinilai juri; pilihan ganda dinilai otomatis.
 const dinilaiJuri = (q) => ["isian", "lisan"].includes(q?.tipe);
@@ -729,7 +738,8 @@ let prevAway = null;
 function cekPeringatan() {
   const teams = teamList(room);
   const pergi = teams.filter((t) => t.uid && room.status?.[t.id]?.away);
-  $("peringatan").innerHTML = bannerOperatorGanda() + (pergi.length
+  $("peringatan").innerHTML = (opTerhubung ? "" : `<div class="peringatan-op">📴 Perangkat operator terputus dari internet! Penilaian otomatis berhenti sampai tersambung lagi.</div>`)
+    + bannerOperatorGanda() + (pergi.length
     ? `<div class="peringatan-op">🚨 ${pergi.map((t) => esc(t.name)).join(", ")} sedang meninggalkan halaman lomba (pindah tab / aplikasi lain)!</div>` : "");
   const now = new Set(pergi.map((t) => t.id));
   if (prevAway === null) { prevAway = now; return; }        // muat pertama: jangan bunyikan peringatan lama

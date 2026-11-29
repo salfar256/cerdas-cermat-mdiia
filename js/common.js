@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129140616";
+import { firebaseConfig } from "./firebase-config.js?v=20261129141537";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -71,6 +71,13 @@ export function esc(s) {
 export function teamList(room) {
   const t = (room && room.teams) || {};
   return TEAM_IDS.filter((id) => t[id]).map((id, i) => ({ id, ...t[id], color: t[id].color || TEAM_COLORS[i] }));
+}
+
+// Peringkat bersama untuk skor sama: 100, 100, 80 -> 1, 1, 3
+export function peringkat(room) {
+  const r = sortedTeams(room), out = {};
+  r.forEach((t, i) => { out[t.id] = i > 0 && (r[i - 1].score || 0) === (t.score || 0) ? out[r[i - 1].id] : i + 1; });
+  return out;
 }
 
 export function sortedTeams(room) {

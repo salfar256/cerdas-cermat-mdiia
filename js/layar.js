@@ -1,7 +1,7 @@
 import {
-  ensureAnon, watchPublicRoom, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, secondsLeft,
+  ensureAnon, watchPublicRoom, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft,
   isPaused, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
-} from "./common.js?v=20261129140616";
+} from "./common.js?v=20261129141537";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
@@ -196,14 +196,16 @@ function renderMain(s, c, st) {
   main.classList.remove("padat");
   const ses = s.session || 1;
   if (s.phase === "final") {
-    const r = sortedTeams(room);
+    const r = sortedTeams(room), pk = peringkat(room);
     const urut = [r[1], r[0], r[2]].filter(Boolean);
-    const tinggi = { 0: "34vh", 1: "24vh", 2: "17vh" };
+    const tinggi = { 1: "34vh", 2: "24vh", 3: "17vh", 4: "12vh" };
+    const seri = r.length > 1 && pk[r[0].id] === pk[r[1].id];
     main.innerHTML = `<div class="layar-besar"><h1 class="muncul">🏆 Juara Cerdas Cermat</h1>
       <div class="podium">${urut.map((t) => { const i = r.indexOf(t); return `
         <div class="p naik-podium" style="animation-delay:${(2 - i) * 0.6}s"><div class="nm">${esc(t.name)}</div><div class="sk">${fmtScore(t.score)} poin</div>
-        <div class="blok" style="height:${tinggi[i]};background:${t.color}">${i + 1}</div></div>`; }).join("")}</div>
-      ${r[3] ? `<p>Peringkat 4: ${esc(r[3].name)} · ${fmtScore(r[3].score)} poin</p>` : ""}</div>`;
+        <div class="blok" style="height:${tinggi[pk[t.id]] || "12vh"};background:${t.color}">${pk[t.id]}</div></div>`; }).join("")}</div>
+      ${r[3] ? `<p>Peringkat ${pk[r[3].id]}: ${esc(r[3].name)} · ${fmtScore(r[3].score)} poin</p>` : ""}
+      ${seri ? `<p>⚖️ Skor juara seri, perlu soal tambahan (tie-breaker)</p>` : ""}</div>`;
     return;
   }
   if (s.phase === "intro") {
@@ -217,10 +219,10 @@ function renderMain(s, c, st) {
   }
   if (s.phase === "recap") {
     const rs = s.recapSesi || ses;
-    const teams = sortedTeams(room);
+    const teams = sortedTeams(room), pk = peringkat(room);
     main.innerHTML = `<div class="layar-besar"><p style="margin:0">Rekap</p><h1 class="muncul">${SESI_NAMA[rs]} selesai</h1>
       <div class="hasil-tabel rekap"><table><thead><tr><th>#</th><th>Kelompok</th><th>Sesi 1</th><th>Sesi 2</th><th>Sesi 3</th><th>Total</th></tr></thead><tbody>
-      ${teams.map((t, i) => `<tr class="baris-rekap" style="animation-delay:${0.3 + i * 0.25}s"><td>${i + 1}</td><td><span class="team-dot" style="display:inline-block;background:${t.color}"></span> ${esc(t.name)}</td>
+      ${teams.map((t, i) => `<tr class="baris-rekap" style="animation-delay:${0.3 + i * 0.25}s"><td>${pk[t.id]}</td><td><span class="team-dot" style="display:inline-block;background:${t.color}"></span> ${esc(t.name)}</td>
         ${[1, 2, 3].map((n) => `<td class="${n === rs ? "kolom-aktif" : ""}">${fmtScore(t.per?.["s" + n] || 0)}</td>`).join("")}
         <td><b>${fmtScore(t.score)}</b></td></tr>`).join("")}</tbody></table></div></div>`;
     return;
@@ -293,7 +295,7 @@ function leaderOf() {
 function renderScore(s) {
   const teams = teamList(room);
   const res = s.phase === "reveal" ? room.reveal?.results || {} : {};
-  const rank = Object.fromEntries(sortedTeams(room).map((t, i) => [t.id, i + 1]));
+  const rank = peringkat(room);
   const lead = leaderOf();
   $("skor").style.gridTemplateColumns = `repeat(${teams.length}, 1fr)`;
   $("skor").classList.toggle("banyak", teams.length >= 4);

@@ -1,7 +1,7 @@
 import {
   db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom,
-  SESI_NAMA, OPTIONS, isPaused, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129140616";
+  SESI_NAMA, OPTIONS, isPaused, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
+} from "./common.js?v=20261129141537";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -137,7 +137,8 @@ function render() {
   if (!room || !me) return;
   const s = room.state || {}, c = room.current, t = room.teams[me];
   const ranks = sortedTeams(room);
-  const pos = ranks.findIndex((x) => x.id === me) + 1;
+  const pk = peringkat(room);
+  const pos = pk[me];
   $("head").style.background = t.color || "var(--hijau)";
   $("hNama").textContent = t.name;
   $("hSesi").textContent = `${SESI_NAMA[s.session || 1]} · peringkat ${pos}`;
@@ -180,7 +181,7 @@ function render() {
     h = msg("⏳", "Menunggu soal berikutnya", SESI_NAMA[s.session || 1]);
   } else if (s.phase === "final") {
     h = msg(pos === 1 ? "🏆" : "🎖️", `Peringkat ${pos}`, `Skor akhir ${fmtScore(t.score)}`) +
-      `<div class="card">${ranks.map((x, i) => `<div class="row between"><span>${i + 1}. ${esc(x.name)}</span><b>${fmtScore(x.score)}</b></div>`).join("")}</div>`;
+      `<div class="card">${ranks.map((x) => `<div class="row between"><span>${pk[x.id]}. ${esc(x.name)}</span><b>${fmtScore(x.score)}</b></div>`).join("")}</div>`;
   } else if (!c) {
     h = msg("⏳", "Menunggu soal...");
   } else if (s.phase === "open" && s.session === 1) {
@@ -288,3 +289,10 @@ async function keepAwake() { try { await navigator.wakeLock?.request("screen"); 
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
 document.addEventListener("click", keepAwake, { once: true });
 keepAwake();
+
+// Peringatan koneksi terputus (jawaban tidak terkirim sampai tersambung lagi)
+setTimeout(() => onValue(ref(db, ".info/connected"), (s) => {
+  let b = document.getElementById("putusBanner");
+  if (!b) { b = document.createElement("div"); b.id = "putusBanner"; b.className = "putus-banner hidden"; b.textContent = "📴 Koneksi internet terputus — jawaban belum bisa terkirim. Periksa WiFi/data."; document.body.appendChild(b); }
+  b.classList.toggle("hidden", s.val() === true);
+}), 3000);
