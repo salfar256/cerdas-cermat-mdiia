@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129150046";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129150046";
+} from "./common.js?v=20261129150706";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129150706";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -132,7 +132,10 @@ const keyOf = (qid) => room?.private?.[qid] || bank[qid]?.kunci;
 function logEntry(upd, text) {
   upd[`log/${push(ref(db, `rooms/${code}/log`)).key}`] = { t: Date.now(), text };
 }
-function sfx(upd, kind) { upd["state/sfx"] = { id: Date.now() + Math.random(), kind }; }
+function sfx(upd, kind) {
+  const v = { id: Date.now() + Math.random(), kind };
+  if (upd.state && typeof upd.state === "object") upd.state.sfx = v; else upd["state/sfx"] = v;
+}
 
 function handleSfx() {
   const s = S().sfx;
@@ -294,10 +297,10 @@ async function bukaAmplop(chooser, id) {
   const nm = room.teams[chooser].name, nomor = A.list[id].nomor;
   const upd = {
     [`amplop/list/${id}/team`]: chooser, "amplop/aktif": id,
-    state: { session: 1, phase: "amplopDibuka", chooser, turnTeam: chooser, amplopBaru: id, msg: `${nm} memilih Amplop ${nomor}` },
+    state: { session: 1, phase: "amplopDibuka", chooser, turnTeam: chooser, amplopBaru: id, msg: `${nm} memilih Amplop ${nomor}`,
+      sfx: { id: Date.now() + Math.random(), kind: "benar" } },
     current: null, reveal: null
   };
-  sfx(upd, "benar");
   logEntry(upd, `${nm} memilih Amplop ${nomor} (${daftar(A.soal?.[id]).length} soal)`);
   await update(R(), upd);
 }
@@ -498,9 +501,14 @@ async function klaim(key) {
 function act(key, fn) {
   if (busy.has(key)) return;
   busy.add(key);
+  let diklaim = false;
   klaim(key)
-    .then((ok) => (ok ? fn() : null))
-    .catch((e) => { console.error(e); toast("Gagal memproses: " + e.message); busy.delete(key); });
+    .then((ok) => { diklaim = ok; return ok ? fn() : null; })
+    .catch((e) => {
+      console.error(e); toast("Gagal memproses: " + e.message); busy.delete(key);
+      // lepaskan kunci agar bisa dicoba ulang (tidak macet)
+      if (diklaim) remove(ref(db, `rooms/${code}/proses/${key.replace(/[.#$\[\]\/]/g, "_")}`)).catch(() => {});
+    });
 }
 
 function engine() {

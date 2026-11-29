@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129150046";
+} from "./common.js?v=20261129150706";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
