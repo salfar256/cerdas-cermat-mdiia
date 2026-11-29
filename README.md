@@ -46,6 +46,8 @@ Satu paket boleh mencampur ketiganya.
 
 **Jam serentak:** setiap HP, layar, dan operator menyinkronkan jamnya sendiri ke jam server Firebase (beberapa kali pengukuran, diambil yang sinyalnya tercepat, diulang tiap 45 detik). Perkiraan bawaan Firebase bisa meleset ratusan milidetik dan berbeda antar-HP; dengan sinkronisasi ini soal & buzzer menyala bersamaan. Di panel operator, setiap kelompok menampilkan **📶 … ms** (waktu bolak-balik sinyal; merah bila > 300 ms) dan **🐢** bila data soal tiba di HP itu setelah jadwal buka.
 
+**Sambung ulang otomatis:** sambungan internet HP kadang "mati diam-diam" (terlihat tersambung tetapi data baru tidak datang), sehingga tampilan tertahan di layar lama. Operator mengirim detak tiap 4 detik; bila HP/layar tidak menerima detak lebih dari 10 detik (atau 6 detik setelah layar HP dinyalakan lagi), sambungan otomatis diputus dan disambung ulang. Halaman operator harus tetap terbuka.
+
 **Versi otomatis:** GitHub Pages menyimpan cache halaman ±10 menit setelah pembaruan. Setiap halaman memeriksa `versi.json`; bila ada versi baru, HP peserta & layar dimuat ulang otomatis saat tidak sedang ada soal (tidak dihitung pelanggaran keluar halaman), sedangkan operator mendapat tombol **Muat ulang sekarang**. Panel operator menandai HP yang masih **⚠️ versi lama**.
 
 **Jeda waktu:** tombol ⏸ di operator membekukan timer di semua layar dan HP; tekan ▶ untuk melanjutkan dari sisa waktu yang sama.

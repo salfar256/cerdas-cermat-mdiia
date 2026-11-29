@@ -1,10 +1,10 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
-  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam, APP_VERSI, pantauVersi, FASE_AKTIF, tahanJamSaat
-} from "./common.js?v=20261129211513";
+  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam, APP_VERSI, pantauVersi, FASE_AKTIF, tahanJamSaat, pantauDetak
+} from "./common.js?v=20261129213035";
 
 const $ = (id) => document.getElementById(id);
-let code = null, uid = null, room = null, me = null, unwatch = null;
+let code = null, uid = null, room = null, me = null, unwatch = null, stopDetak = null;
 let myAns = {};            // qid -> pilihan yang sudah terkirim
 let ansSub = null, ansQid = null;
 let buzzResult = {};       // `${qid}|${buzzKey}` -> 'tercatat' | 'gagal'
@@ -35,6 +35,8 @@ async function join(c) {
   }
   code = c;
   if (unwatch) unwatch();
+  if (stopDetak) stopDetak();
+  stopDetak = pantauDetak(c, () => { renderSig = ""; });
   unwatch = watchPublicRoom(c, (r, err) => {
     if (err || !r || !r.meta) {
       $("errKode").textContent = err ? pesanGagal(err) : "Ruang tidak ditemukan. Periksa kode."; show("vMasuk"); if (unwatch) unwatch(); return;
@@ -167,6 +169,10 @@ function subAnswer() {
 
 // ---------- Render ----------
 function render() {
+  try { renderInti(); }
+  catch (e) { renderSig = ""; console.error("render", e); }   // jangan tertahan di tampilan lama: coba lagi di detik berikutnya
+}
+function renderInti() {
   if (!room || !me) return;
   const s = efektif(room.state || {}, settingsOf(room)), c = room.current, t = room.teams[me];
   faseTampil = s.phase;
@@ -389,7 +395,7 @@ function tick() {
     if (s.phase === "open") jedaLokal[tk] = (jedaLokal[tk] || 0) + dt;
     if (s.phase === "buzz") { const k = `${tk}|${s.buzzKey}`; jedaLokal[k] = (jedaLokal[k] || 0) + dt; }
   }
-  if (me && s.phase !== faseTampil) { renderSig = ""; render(); }   // buka soal/buzzer tepat waktu
+  if (me && (s.phase !== faseTampil || renderSig === "")) { renderSig = ""; render(); }   // buka soal/buzzer tepat waktu
   const aktif = ["open", "ready", "buzz", "answering"].includes(s.phase);
   if (s.phase === "countdown" && $("hpHitung")) $("hpHitung").textContent = isPaused(s) ? "⏸" : Math.max(1, Math.ceil(secondsLeft(s)));
   const sisa = tanpaBatas(s, settingsOf(room)) ? "∞" : Math.ceil(secondsLeft(s));

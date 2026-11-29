@@ -1,12 +1,12 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getDatabase, ref, onValue, get, set, update, remove, push,
-  serverTimestamp, increment, onDisconnect, runTransaction
+  serverTimestamp, increment, onDisconnect, runTransaction, goOffline, goOnline
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129211513";
+import { firebaseConfig } from "./firebase-config.js?v=20261129213035";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -26,11 +26,41 @@ export {
   signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 };
 
+// ---- Detak operator & sambung ulang otomatis ----
+// Di HP, sambungan internet kadang "mati diam-diam" (mis. setelah layar redup atau WiFi berpindah):
+// tampak tersambung tetapi data baru tidak datang, sehingga tampilan tertahan di layar lama.
+// Operator mengirim detak setiap 4 detik (meta/detak). Bila HP/layar tidak menerima detak > 10 detik,
+// sambungan diputus lalu disambung ulang sehingga data terbaru langsung masuk.
+export function pantauDetak(code, onUlang) {
+  let terakhir = performance.now(), pernah = false, ulangTerakhir = 0, gagalBeruntun = 0;
+  const unsub = onValue(ref(db, `rooms/${code}/meta/detak`), (s) => {
+    if (s.val() == null) return;
+    terakhir = performance.now(); pernah = true; gagalBeruntun = 0;
+  });
+  const sambungUlang = (alasan) => {
+    ulangTerakhir = performance.now(); gagalBeruntun++;
+    console.warn("Sambung ulang:", alasan);
+    if (onUlang) onUlang();
+    try { goOffline(db); } catch (e) {}
+    setTimeout(() => { try { goOnline(db); } catch (e) {} }, 300);
+  };
+  const cek = (segera) => {
+    if (document.hidden || !pernah) return;
+    const diam = performance.now() - terakhir, jeda = performance.now() - ulangTerakhir;
+    const batas = gagalBeruntun >= 3 ? 60000 : 15000;          // operator mungkin memang tutup: jangan terlalu sering
+    if (diam > (segera ? 6000 : 10000) && jeda > (segera ? 3000 : batas)) sambungUlang(`tanpa detak ${Math.round(diam / 1000)} dtk`);
+  };
+  const iv = setInterval(() => cek(false), 2000);
+  const vis = () => { if (!document.hidden) setTimeout(() => cek(true), 1500); };
+  document.addEventListener("visibilitychange", vis);
+  return () => { unsub(); clearInterval(iv); document.removeEventListener("visibilitychange", vis); };
+}
+
 // ---- Versi aplikasi ----
 // GitHub Pages menyimpan cache halaman ±10 menit, sehingga sebagian HP bisa masih memakai versi lama
 // setelah pembaruan. Setiap halaman memeriksa versi.json; bila ada versi baru, halaman dimuat ulang
 // (peserta & layar otomatis saat tidak sedang ada soal, operator lewat tombol).
-export const APP_VERSI = "20261129211513";
+export const APP_VERSI = "20261129213035";
 export async function versiTerbaru() {
   try {
     const r = await fetch(new URL("../versi.json", import.meta.url).href + "?t=" + Date.now(), { cache: "no-store" });

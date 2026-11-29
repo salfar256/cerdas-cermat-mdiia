@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, APP_VERSI, pantauVersi, tahanJamSaat, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129211513";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129211513";
+} from "./common.js?v=20261129213035";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129213035";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -521,6 +521,14 @@ function act(key, fn) {
     });
 }
 
+// Detak untuk HP & layar (lihat pantauDetak di common.js): tiap 4 detik selama halaman operator terbuka
+let _detakTerakhir = 0;
+function kirimDetak() {
+  if (!code || !room || performance.now() - _detakTerakhir < 4000) return;
+  _detakTerakhir = performance.now();
+  update(ref(db, `rooms/${code}/meta`), { detak: serverTimestamp() }).catch(() => {});
+}
+
 function engine() {
   if (!room) return;
   const s = S();
@@ -570,9 +578,9 @@ function engine() {
 // (Chrome memperlambat setInterval di tab latar belakang).
 try {
   const w = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 250);"], { type: "text/javascript" })));
-  w.onmessage = () => { engine(); renderStatus(); };
+  w.onmessage = () => { engine(); renderStatus(); kirimDetak(); };
 } catch (e) {
-  setInterval(() => { engine(); renderStatus(); }, 250);
+  setInterval(() => { engine(); renderStatus(); kirimDetak(); }, 250);
 }
 let opTerhubung = true;
 setTimeout(() => onValue(ref(db, ".info/connected"), (s) => { opTerhubung = s.val() === true; if (room) cekPeringatan(); }), 2500);

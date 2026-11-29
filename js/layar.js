@@ -1,10 +1,10 @@
 import {
   daftar, ensureAnon, watchPublicRoom, pesanGagal, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft, tanpaBatas,
-  isPaused, efektif, serverNow, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf, pantauVersi, FASE_AKTIF, tahanJamSaat
-} from "./common.js?v=20261129211513";
+  isPaused, efektif, serverNow, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf, pantauVersi, FASE_AKTIF, tahanJamSaat, pantauDetak
+} from "./common.js?v=20261129213035";
 
 const $ = (id) => document.getElementById(id);
-let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
+let room = null, lastSfx = undefined, renderSig = "", unwatch = null, stopDetak = null;
 const totals = {};
 
 preloadSounds();
@@ -17,6 +17,8 @@ $("formKode").onsubmit = async (e) => {
   const c = $("kode").value.trim();
   try { await ensureAnon(); } catch (ex) { $("err").textContent = "Gagal terhubung: " + (ex.code || ex.message); return; }
   if (unwatch) unwatch();
+  if (stopDetak) stopDetak();
+  stopDetak = pantauDetak(c, () => { renderSig = ""; });
   unwatch = watchPublicRoom(c, (r, err) => {
     if (err || !r || !r.meta) { $("err").textContent = err ? pesanGagal(err) : "Ruang tidak ditemukan."; $("overlay").classList.remove("hidden"); return; }
     localStorage.setItem("cc_layar_kode", c);
