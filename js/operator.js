@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129174757";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129174757";
+} from "./common.js?v=20261129182128";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129182128";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -542,16 +542,14 @@ function engine() {
     }
   }
   if (s.phase === "countdown" && now >= s.endsAt) act(`${base}|cd`, afterCountdown);
-  if (s.phase === "ready") {
-    // HP boleh menekan sejak detik buzzer dibuka, sebelum operator memindah fase
-    const b = room.buzz?.[s.qid]?.[s.buzzKey];
-    if (b) act(`${base}|${s.buzzKey}|keluar`, () => setAnswering(b.team));
-    else if (now >= s.endsAt) act(`${base}|${s.buzzKey}|keluar`, openBuzz);
-  }
-  if (s.phase === "buzz") {
-    const b = room.buzz?.[s.qid]?.[s.buzzKey];
-    if (b) act(`${base}|${s.buzzKey}|win`, () => setAnswering(b.team));
-    else if (now > s.endsAt + GRACE_BUZZ) act(`${base}|${s.buzzKey}|none`, noBuzz);
+  if (s.phase === "ready" || s.phase === "buzz") {
+    // HP boleh menekan sejak detik buzzer menyala di HP-nya, sebelum operator memindah fase.
+    const tekan = tekananBuzz(s);
+    if (tekan.length) {
+      const w = pemenangBuzz(s, tekan, now);
+      if (w) act(`${base}|${s.buzzKey}|win`, () => setAnswering(w, tekan));
+    } else if (s.phase === "ready" && now >= s.endsAt) act(`${base}|${s.buzzKey}|buka`, openBuzz);
+    else if (s.phase === "buzz" && now > s.endsAt + GRACE_BUZZ) act(`${base}|${s.buzzKey}|none`, noBuzz);
   }
   if (s.phase === "answering") {
     if (ans[s.answeringTeam] || now > s.endsAt + GRACE_ANSWER) {
@@ -639,19 +637,51 @@ async function finalizeS2(judged) {
   await update(R(), upd);
 }
 
+// ---------- Penentuan pemenang buzzer ----------
+// Pemenang = WAKTU REAKSI tercepat, yaitu jarak antara tombol menyala di HP itu dan saat ditekan
+// (diukur dengan stopwatch HP sendiri). Dengan begitu jam HP yang meleset, sinyal yang lambat,
+// atau data soal yang telat sampai TIDAK membuat kelompok mana pun dirugikan.
+// Operator menunggu sebentar (JENDELA_BUZZ) setelah tekanan pertama tiba agar tekanan dari HP
+// yang sinyalnya lebih lambat tetap ikut dibandingkan.
+const JENDELA_BUZZ = 1000;
+function tekananBuzz(s) {
+  const e = room.buzz?.[s.qid]?.[s.buzzKey] || {};
+  return Object.entries(e).filter(([t, v]) => room.teams?.[t] && v && typeof v.ts === "number" && !s.locked?.[t])
+    .map(([t, v]) => ({ t, ts: v.ts, reaksi: Math.max(0, Number(v.reaksi) || 0) }));
+}
+function pemenangBuzz(s, tekan, now) {
+  const berhak = teamList(room).filter((t) => t.uid && !s.locked?.[t.id]);
+  const semua = berhak.length > 0 && berhak.every((t) => tekan.some((x) => x.t === t.id));
+  // jendela dihitung dari saat buzzer resmi dibuka (bukan dari tekanan HP yang jamnya kecepatan)
+  const pertama = Math.min(...tekan.map((x) => x.ts));
+  const buka = s.phase === "ready" ? s.endsAt : (s.bukaAt ?? pertama);
+  if (!semua && now < Math.max(pertama, buka) + JENDELA_BUZZ) return null;
+  return [...tekan].sort((a, b) => a.reaksi - b.reaksi || a.ts - b.ts)[0].t;
+}
+const dtk = (ms) => (ms / 1000).toFixed(2).replace(".", ",") + " dtk";
+
 async function openBuzz() {
   const st = settingsOf(room), s = S();
-  if (s.phase !== "ready" || room.buzz?.[s.qid]?.[s.buzzKey]) return;   // sudah ada yang menekan
-  await update(R(), { "state/paused": null, "state/pausedLeft": null, "state/phase": "buzz", "state/endsAt": s.endsAt + buzzMs(st), "state/msg": "Buzzer dibuka! Tekan secepatnya" });
+  if (s.phase !== "ready") return;
+  // transaksi: jangan menimpa bila pemenang sudah ditetapkan pada saat yang sama
+  await runTransaction(ref(db, `rooms/${code}/state`), (cur) => {
+    if (!cur || cur.phase !== "ready" || cur.qid !== s.qid || cur.buzzKey !== s.buzzKey || cur.paused) return undefined;
+    return { ...cur, phase: "buzz", bukaAt: cur.endsAt, endsAt: cur.endsAt + buzzMs(st), msg: "Buzzer dibuka! Tekan secepatnya" };
+  }, { applyLocally: false });
 }
 
-async function setAnswering(team) {
+async function setAnswering(team, tekan = []) {
   const st = settingsOf(room);
+  const reaksi = {};
+  tekan.forEach((x) => { reaksi[x.t] = x.reaksi; });
+  const urut = [...tekan].sort((a, b) => a.reaksi - b.reaksi || a.ts - b.ts);
   const upd = {
     "state/phase": "answering", "state/answeringTeam": team,
     "state/endsAt": serverNow() + st.s3AnswerTime * 1000,
-    "state/msg": `${room.teams[team].name} tercepat! Silakan menjawab`
+    "state/msg": `${room.teams[team].name} tercepat! Silakan menjawab`,
+    "state/reaksi": tekan.length ? reaksi : null
   };
+  if (urut.length) logEntry(upd, `S3 no.${S().number} · buzzer: ${urut.map((x) => `${room.teams[x.t].name} ${dtk(x.reaksi)}`).join(", ")}`);
   sfx(upd, "buzzer");
   upd["state/paused"] = null; upd["state/pausedLeft"] = null;
   await update(R(), upd);
@@ -700,6 +730,7 @@ async function gradeS3(verdict) {
       const n = Number(String(s.buzzKey).slice(1)) + 1;
       upd["state/phase"] = "ready";
       upd["state/buzzKey"] = "b" + n;
+      upd["state/reaksi"] = null;
       upd["state/endsAt"] = serverNow() + 2000;
       upd["state/msg"] = `${nm} salah (−${pen}). Rebutan dibuka lagi!`;
     } else {
@@ -878,8 +909,10 @@ function badgeStatus(t) {
   if (st.pelanggaran) b += `<span class="badge-st catat">⚠️ ${st.pelanggaran}× keluar</span>`;
   const sg = st.sinyal;
   if (sg && sg.rtt != null) {
-    const buruk = sg.rtt > 300 || sg.sinkron === false;
-    b += `<span class="badge-st ${buruk ? "pergi" : "siap"}" title="Waktu bolak-balik sinyal HP ke server">📶 ${sg.rtt} ms${sg.sinkron === false ? " (jam belum sinkron)" : ""}</span>`;
+    const buruk = sg.rtt > 300;
+    b += `<span class="badge-st ${buruk ? "pergi" : "siap"}" title="Waktu bolak-balik sinyal HP ke server">📶 ${sg.rtt} ms</span>`;
+  } else {
+    b += `<span class="badge-st pergi" title="HP belum berhasil menyinkronkan jam ke server">📶 belum terukur${sg?.galat ? ` — ${esc(sg.galat)}` : ""}</span>`;
   }
   if (sg && sg.telat > 150) b += `<span class="badge-st pergi" title="Data soal tiba di HP ini setelah jadwal buka">🐢 soal tiba ${(sg.telat / 1000).toFixed(1)} dtk terlambat</span>`;
   return b;

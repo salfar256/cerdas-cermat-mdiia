@@ -1,7 +1,7 @@
 import {
   daftar, ensureAnon, watchPublicRoom, pesanGagal, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft, tanpaBatas,
   isPaused, efektif, serverNow, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
-} from "./common.js?v=20261129174757";
+} from "./common.js?v=20261129182128";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
@@ -249,7 +249,9 @@ function renderMain(s, c, st) {
   if (s.phase === "answering") {
     const t = room.teams[s.answeringTeam];
     banner = `<div class="buzz-banner" style="background:${t?.color}">🙋 ${esc(t?.name)}</div>`;
-    pesan = "Menjawab...";
+    const rk = s.reaksi || {};
+    const urut = Object.entries(rk).sort((a, b) => a[1] - b[1]).map(([id, ms]) => `${esc(room.teams[id]?.name || id)} ${(ms / 1000).toFixed(2).replace(".", ",")} dtk`);
+    pesan = "Menjawab..." + (urut.length ? `<div class="small" style="opacity:.85;font-size:.6em;margin-top:.3em">⚡ Waktu reaksi: ${urut.join(" · ")}</div>` : "");
   }
   if (s.phase === "buzz") pesan = "🔔 " + esc(s.msg || "Buzzer dibuka!");
   if (s.phase === "ready") pesan = esc(s.msg || "Baca soal...");

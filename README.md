@@ -23,6 +23,7 @@ Alamat setelah aktif: **https://salfar256.github.io/cerdas-cermat-mdiia/**
 - **Sesi 2 – Adu Cepat:** semua kelompok menjawab. Hanya jawaban benar yang diurutkan berdasarkan waktu masuk ke server: **+100 / +80 / +60 / +40**. Salah = 0. Waktu 20 detik.
 - **Sesi 3 – Rebutan:** jeda baca soal 3 detik, lalu tombol dibuka 15 detik. Yang pertama menekan menjawab dalam 10 detik. Benar **+100**, salah **−50**, lalu kelompok itu terkunci dan rebutan dibuka lagi untuk kelompok lain.
   - Jeda baca soal **0** = buzzer langsung terbuka bersamaan dengan munculnya soal (setelah hitung mundur 3-2-1; jika hitung mundur juga 0, ada 2 detik "bersiap" agar semua HP serentak). Soal audio tetap menunggu audio selesai.
+  - **Pemenang buzzer = waktu reaksi tercepat**: jarak antara tombol menyala di HP masing-masing sampai jari menyentuh tombol (diukur stopwatch HP sendiri). Jam HP yang meleset, sinyal lambat, atau soal yang telat tiba tidak lagi merugikan. Operator menunggu ±1 detik setelah buzzer dibuka (atau sampai semua kelompok menekan) sebelum menetapkan pemenang. Waktu reaksi semua kelompok tampil di layar, di HP, dan di Catatan operator.
   - Waktu buzzer **0 = tanpa batas**: buzzer tetap terbuka sampai ada yang menekan; jika tidak ada, operator menekan **Tutup** (soal hangus tanpa poin). Layar & HP menampilkan ⏱ ∞.
   - Waktu soal sesi 1, sesi 2, dan waktu menjawab sesi 3 minimal **5 detik** (angka di bawah itu otomatis dinaikkan) agar soal tidak langsung hangus dan penjawab tidak langsung kena minus.
 

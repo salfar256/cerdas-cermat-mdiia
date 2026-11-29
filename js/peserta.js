@@ -1,14 +1,17 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam
-} from "./common.js?v=20261129174757";
+} from "./common.js?v=20261129182128";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
 let myAns = {};            // qid -> pilihan yang sudah terkirim
 let ansSub = null, ansQid = null;
-let buzzResult = {};       // `${qid}|${buzzKey}` -> 'menang' | 'kalah' | 'gagal'
-let gagalBuzz = 0;          // berapa kali berturut-turut tekanan ditolak tanpa ada pemenang
+let buzzResult = {};       // `${qid}|${buzzKey}` -> 'tercatat' | 'gagal'
+let gagalBuzz = 0;          // berapa kali berturut-turut tekanan ditolak
+const bukaLokal = {};       // `${qid}|${buzzKey}` -> performance.now() saat tombol menyala di HP ini
+const reaksiSaya = {};      // `${qid}|${buzzKey}` -> waktu reaksi (ms)
+const fmtDtk = (ms) => (ms / 1000).toFixed(2).replace(".", ",") + " dtk";
 let renderSig = "";
 
 const show = (v) => ["vMasuk", "vTim", "vSiap", "vMain"].forEach((id) => $(id).classList.toggle("hidden", id !== v));
@@ -63,7 +66,8 @@ function laporSinyal(s) {
       : s.phase === "ready" ? s.endsAt : (typeof s.openedAt === "number" ? s.openedAt : null);
     if (buka) data.telat = Math.max(0, Math.round(serverNow() - buka));
   }
-  if (j.rtt !== _laporRtt) { _laporRtt = j.rtt; data.rtt = j.rtt; data.sinkron = j.tersinkron; }
+  const sid = `${j.rtt}|${j.tersinkron}|${j.galat}`;
+  if (sid !== _laporRtt) { _laporRtt = sid; data.rtt = j.rtt; data.sinkron = j.tersinkron; data.galat = j.galat || null; }
   if (Object.keys(data).length) update(ref(db, `rooms/${code}/status/${me}/sinyal`), data).catch(() => {});
 }
 setInterval(() => { if (room?.state) laporSinyal(room.state); }, 5000);
@@ -171,7 +175,7 @@ function render() {
   const qid = s.qid;
   const sudah = qid && myAns[qid];
   const bkey = `${qid}|${s.buzzKey}`;
-  const sig = JSON.stringify([room.amplop?.list, room.amplop?.urutan, s.chooser, isPaused(s), s.phase, s.session, qid, c?.qid, s.msg, s.turnTeam, s.answeringTeam, s.buzzKey, s.locked?.[me], sudah, buzzResult[bkey], room.reveal?.key, ranks.map((x) => x.score)]);
+  const sig = JSON.stringify([room.amplop?.list, room.amplop?.urutan, s.chooser, isPaused(s), s.phase, s.session, qid, c?.qid, s.phase === "buzz" ? "" : s.msg, s.turnTeam, s.answeringTeam, s.buzzKey, s.locked?.[me], sudah, buzzResult[bkey], s.reaksi, room.reveal?.key, ranks.map((x) => x.score)]);
   if (sig === renderSig) return;
   renderSig = sig;
 
@@ -234,14 +238,22 @@ function render() {
       (s.locked?.[me] ? msg("🔒", "Kelompok Anda sudah menjawab salah") : `<div class="center muted">Buzzer segera dibuka...</div>`);
   } else if (s.phase === "buzz") {
     const lk = s.locked?.[me];
-    const kalah = buzzResult[bkey] === "kalah", gagal = buzzResult[bkey] === "gagal";
-    h = soalBox + opsi(false, true) + `<button class="buzz-btn" id="buzz" ${lk || kalah ? "disabled" : ""}>ANGKAT<br>TANGAN</button>` +
-      (lk ? msg("🔒", "Kelompok Anda sudah menjawab salah") : kalah ? `<div class="center muted">Kalah cepat...</div>`
+    const tercatat = buzzResult[bkey] === "tercatat" || buzzResult[bkey] === "mengirim", gagal = buzzResult[bkey] === "gagal";
+    if (!lk && !tercatat && bukaLokal[bkey] == null) bukaLokal[bkey] = performance.now();   // stopwatch reaksi mulai
+    h = soalBox + opsi(false, true) + `<button class="buzz-btn" id="buzz" ${lk || tercatat ? "disabled" : ""}>${tercatat ? "✔" : "ANGKAT<br>TANGAN"}</button>` +
+      (lk ? msg("🔒", "Kelompok Anda sudah menjawab salah")
+        : buzzResult[bkey] === "tercatat" ? `<div class="center" style="font-weight:700">⏱ Tekanan tercatat · reaksi ${fmtDtk(reaksiSaya[bkey])}<div class="small muted" style="font-weight:500">Menunggu hasil adu cepat...</div></div>`
+        : buzzResult[bkey] === "mengirim" ? `<div class="center muted">Mengirim tekanan...</div>`
         : gagal ? `<div class="center" style="color:var(--merah);font-weight:700">Tekanan belum tercatat — tekan lagi!${gagalBuzz >= 2 ? `<div class="small" style="font-weight:500">Jika terus terjadi: minta operator Publish ulang Rules database, dan periksa koneksi.</div>` : ""}</div>` : "");
   } else if (s.phase === "answering") {
     if (s.answeringTeam === me && lisan) h = msg("🙋", "Anda tercepat!", "Ucapkan jawaban Anda kepada juri sekarang") + soalBox;
     else if (s.answeringTeam === me) h = msg("🙋", isian ? "Anda tercepat! Jawab:" : "Anda tercepat! Pilih jawaban:", isian ? "Ketik jawaban, atau jawab lisan kepada juri" : "") + soalBox + (sudah ? msg("📨", `Jawaban terkirim: ${teks(sudah)}`) : opsi(true));
-    else h = msg("👀", `${nm(s.answeringTeam)} lebih cepat &amp; sedang menjawab`, buzzResult[bkey] === "kalah" ? "Anda kalah cepat. Simak jawabannya!" : "Simak jawabannya!") + soalBox + opsi(false);
+    else {
+      const rk = s.reaksi || {};
+      const rinci = rk[me] != null && rk[s.answeringTeam] != null
+        ? `Reaksi ${nm(s.answeringTeam)} ${fmtDtk(rk[s.answeringTeam])} · Anda ${fmtDtk(rk[me])}. Simak jawabannya!` : "Simak jawabannya!";
+      h = msg("👀", `${nm(s.answeringTeam)} lebih cepat &amp; sedang menjawab`, rinci) + soalBox + opsi(false);
+    }
   } else if (s.phase === "judging") {
     h = soalBox + (sudah && sudah !== "(lisan)" ? msg("📨", `Jawaban terkirim: ${teks(sudah)}`, "Juri sedang menilai...") : msg("⚖️", "Juri sedang menilai..."));
   } else if (s.phase === "reveal") {
@@ -309,33 +321,42 @@ $("body").addEventListener("click", async (e) => {
     }
     renderSig = ""; render();
   }
-  if (btn.id === "buzz") {
-    const key = `${s.qid}|${s.buzzKey}`, mulai = Date.now();
-    btn.disabled = true; btn.innerHTML = "…";
-    // Penolakan server belum tentu kalah (mis. jam HP sedikit lebih cepat dari server):
-    // kirim ulang selama belum ada kelompok lain yang menang.
-    const ditolakKarenaKalah = () => {
-      const st = room.state || {};
-      return st.qid === s.qid && st.phase === "answering" && st.answeringTeam && st.answeringTeam !== me;
-    };
-    let hasil = "gagal";
-    while (true) {
-      try {
-        await set(ref(db, `rooms/${code}/buzz/${s.qid}/${s.buzzKey}`), { team: me, ts: serverTimestamp() });
-        hasil = "menang"; navigator.vibrate?.([80, 40, 80]); break;
-      } catch (ex) {
-        if (ditolakKarenaKalah()) { hasil = "kalah"; break; }
-        const st = room.state || {};
-        if (st.qid !== s.qid || st.buzzKey !== s.buzzKey || Date.now() - mulai > 2500) break;
-        await new Promise((r) => setTimeout(r, 100));
-        if (ditolakKarenaKalah()) { hasil = "kalah"; break; }
-      }
-    }
-    if (hasil === "gagal") gagalBuzz++; else gagalBuzz = 0;
-    buzzResult[key] = hasil;
-    renderSig = ""; render();
-  }
+  if (btn.id === "buzz") tekanBuzz(btn);
 });
+
+// Buzzer bereaksi saat jari MENYENTUH layar (pointerdown), bukan saat jari diangkat (click):
+// lebih cepat, dan tidak hilang walau tampilan sempat diperbarui di tengah ketukan.
+$("body").addEventListener("pointerdown", (e) => {
+  const btn = e.target.closest("#buzz");
+  if (btn && !btn.disabled) { e.preventDefault(); tekanBuzz(btn); }
+});
+async function tekanBuzz(btn) {
+  const s = efektif(room.state || {}, settingsOf(room));
+  if (s.phase !== "buzz" || s.locked?.[me]) return;
+  const kunci = `${s.qid}|${s.buzzKey}`;
+  if (buzzResult[kunci] === "mengirim" || buzzResult[kunci] === "tercatat") return;
+  const key = kunci, mulai = Date.now();
+  // waktu reaksi diukur SEKALI saat jari menekan; dikirim ulang pun angkanya tetap sama
+  const reaksi = reaksiSaya[key] ?? Math.max(0, Math.round(performance.now() - (bukaLokal[key] ?? performance.now())));
+  reaksiSaya[key] = reaksi;
+  btn.disabled = true; btn.innerHTML = "…"; buzzResult[key] = "mengirim";
+  navigator.vibrate?.(60);
+  let hasil = "gagal";
+  while (true) {
+    try {
+      await set(ref(db, `rooms/${code}/buzz/${s.qid}/${s.buzzKey}/${me}`), { reaksi, ts: serverTimestamp() });
+      hasil = "tercatat"; break;
+    } catch (ex) {
+      // ditolak bisa karena jam HP sedikit lebih cepat dari server: kirim ulang sebentar
+      const st = room.state || {};
+      if (st.qid !== s.qid || st.buzzKey !== s.buzzKey || st.phase === "answering" || Date.now() - mulai > 3000) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+  if (hasil === "gagal") { gagalBuzz++; delete reaksiSaya[key]; } else gagalBuzz = 0;
+  buzzResult[key] = hasil;
+  renderSig = ""; render();
+}
 
 let faseTampil = null;
 function tick() {

@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129174757";
+import { firebaseConfig } from "./firebase-config.js?v=20261129182128";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -31,22 +31,33 @@ export {
 // tidak memperhitungkan lama perjalanan sinyal, sehingga bisa meleset ratusan milidetik dan berbeda
 // antar-HP. Karena itu jam disinkronkan sendiri: beberapa kali minta waktu server, ambil pengukuran
 // dengan perjalanan sinyal tercepat (ralat ≤ setengah waktu bolak-balik), dan diulang berkala.
-let _offsetInfo = 0, _offsetSync = null, _rtt = null, _syncAt = 0, _syncJalan = false;
+let _offsetInfo = 0, _offsetSync = null, _rtt = null, _syncAt = 0, _syncJalan = false, _galat = null;
 onValue(ref(db, ".info/serverTimeOffset"), (s) => { _offsetInfo = s.val() || 0; });
 export const serverNow = () => Date.now() + (_offsetSync ?? _offsetInfo);
-export const infoJam = () => ({ rtt: _rtt, tersinkron: _offsetSync != null, selisih: _offsetSync != null ? Math.round(_offsetSync - _offsetInfo) : null });
+export const infoJam = () => ({ rtt: _rtt, tersinkron: _offsetSync != null, galat: _galat, selisih: _offsetSync != null ? Math.round(_offsetSync - _offsetInfo) : null });
 
 async function ambilWaktuServer(uid, token) {
   const url = `${firebaseConfig.databaseURL.replace(/\/$/, "")}/jam/${uid}.json?auth=${encodeURIComponent(token)}`;
   const t0 = performance.now(), w0 = Date.now();
   const r = await fetch(url, { method: "PUT", body: JSON.stringify({ ".sv": "timestamp" }), cache: "no-store" });
   const rtt = performance.now() - t0;
-  if (!r.ok) throw new Error("jam " + r.status);
+  if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Rules belum di-Publish ulang" : "HTTP " + r.status);
   let v = await r.json();
   if (typeof v !== "number") v = await (await fetch(url, { cache: "no-store" })).json();
   if (typeof v !== "number") throw new Error("jam: bukan angka");
   return { rtt, offset: v - (w0 + rtt / 2) };
 }
+// Cadangan bila permintaan REST diblokir jaringan: tulis lewat SDK lalu baca nilainya dari server.
+async function ambilWaktuServerSDK(uid) {
+  const r = ref(db, `jam/${uid}`);
+  const t0 = performance.now(), w0 = Date.now();
+  await set(r, serverTimestamp());
+  const rtt = performance.now() - t0;
+  const v = (await get(r)).val();
+  if (typeof v !== "number") throw new Error("jam: bukan angka");
+  return { rtt, offset: v - (w0 + rtt / 2) };
+}
+let _pakaiSDK = false;
 export async function sinkronJam(n = 6) {
   const u = auth.currentUser;
   if (!u || _syncJalan) return;
@@ -54,10 +65,17 @@ export async function sinkronJam(n = 6) {
   try {
     const token = await u.getIdToken();
     const hasil = [];
+    let galat = null;
     for (let i = 0; i < n; i++) {
-      try { hasil.push(await ambilWaktuServer(u.uid, token)); } catch (e) { if (!hasil.length && i >= 1) break; }
+      try { hasil.push(_pakaiSDK ? await ambilWaktuServerSDK(u.uid) : await ambilWaktuServer(u.uid, token)); }
+      catch (e) {
+        galat = /Rules/.test(e.message) ? e.message : /permission/i.test(e.message || "") ? "Rules belum di-Publish ulang" : (e.message || String(e));
+        if (!_pakaiSDK && !/Rules/.test(galat)) { _pakaiSDK = true; continue; }   // REST diblokir: coba lewat SDK
+        if (!hasil.length && i >= 1) break;
+      }
       await new Promise((r) => setTimeout(r, 120));
     }
+    _galat = hasil.length ? null : galat;
     if (hasil.length) {
       const terbaik = hasil.reduce((a, b) => (b.rtt < a.rtt ? b : a));
       // pakai hasil baru bila lebih akurat, atau bila hasil lama sudah lebih dari 1 menit
