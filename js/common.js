@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129150706";
+import { firebaseConfig } from "./firebase-config.js?v=20261129152543";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -204,3 +204,19 @@ export function teks(s) {
 
 // Firebase bisa mengembalikan daftar sebagai array atau objek {0:..,1:..}; samakan jadi array.
 export function daftar(x) { return Array.isArray(x) ? x.filter((v) => v != null) : Object.keys(x || {}).sort((a, b) => a - b).map((k) => x[k]); }
+
+// Fase "efektif" menurut jam server. Semua perangkat membuka soal / buzzer pada detik yang sama
+// (waktu sudah diketahui sebelumnya), tanpa menunggu sinyal dari operator yang tiba di tiap HP
+// pada waktu berbeda-beda.
+export function efektif(s, st) {
+  if (!s || isPaused(s)) return s || {};
+  const now = serverNow();
+  if (s.phase === "countdown" && s.nextPhase && now >= s.endsAt) {
+    const t = { ...s, phase: s.nextPhase, endsAt: s.endsAt + (s.nextDur || 0) * 1000, openedAt: s.endsAt };
+    return efektif(t, st);
+  }
+  if (s.phase === "ready" && now >= s.endsAt) {
+    return { ...s, phase: "buzz", endsAt: s.endsAt + ((st && st.s3BuzzTime) || 15) * 1000 };
+  }
+  return s;
+}

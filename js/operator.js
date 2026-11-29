@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129150706";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129150706";
+} from "./common.js?v=20261129152543";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129152543";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -535,7 +535,12 @@ function engine() {
     }
   }
   if (s.phase === "countdown" && now >= s.endsAt) act(`${base}|cd`, afterCountdown);
-  if (s.phase === "ready" && now >= s.endsAt) act(`${base}|${s.buzzKey}|open`, openBuzz);
+  if (s.phase === "ready") {
+    // HP boleh menekan sejak detik buzzer dibuka, sebelum operator memindah fase
+    const b = room.buzz?.[s.qid]?.[s.buzzKey];
+    if (b) act(`${base}|${s.buzzKey}|keluar`, () => setAnswering(b.team));
+    else if (now >= s.endsAt) act(`${base}|${s.buzzKey}|keluar`, openBuzz);
+  }
   if (s.phase === "buzz") {
     const b = room.buzz?.[s.qid]?.[s.buzzKey];
     if (b) act(`${base}|${s.buzzKey}|win`, () => setAnswering(b.team));
@@ -567,8 +572,9 @@ const ansStr = (a) => (a ? (a.choice ?? a.text ?? null) : null);
 
 async function afterCountdown() {
   const s = S();
-  await update(R(), { "state/phase": s.nextPhase || "open", "state/endsAt": serverNow() + (s.nextDur || 30) * 1000,
-    "state/openedAt": serverTimestamp(), "state/paused": null, "state/pausedLeft": null });
+  // pakai waktu yang sudah direncanakan (sama dengan yang dihitung HP), bukan waktu operator memproses
+  await update(R(), { "state/phase": s.nextPhase || "open", "state/endsAt": s.endsAt + (s.nextDur || 30) * 1000,
+    "state/openedAt": s.endsAt, "state/paused": null, "state/pausedLeft": null });
 }
 
 async function toJudging() {
@@ -627,8 +633,9 @@ async function finalizeS2(judged) {
 }
 
 async function openBuzz() {
-  const st = settingsOf(room);
-  await update(R(), { "state/paused": null, "state/pausedLeft": null, "state/phase": "buzz", "state/endsAt": serverNow() + st.s3BuzzTime * 1000, "state/msg": "Buzzer dibuka! Tekan secepatnya" });
+  const st = settingsOf(room), s = S();
+  if (s.phase !== "ready" || room.buzz?.[s.qid]?.[s.buzzKey]) return;   // sudah ada yang menekan
+  await update(R(), { "state/paused": null, "state/pausedLeft": null, "state/phase": "buzz", "state/endsAt": s.endsAt + st.s3BuzzTime * 1000, "state/msg": "Buzzer dibuka! Tekan secepatnya" });
 }
 
 async function setAnswering(team) {

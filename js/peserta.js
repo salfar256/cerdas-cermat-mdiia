@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
-  SESI_NAMA, OPTIONS, isPaused, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129150706";
+  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
+} from "./common.js?v=20261129152543";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -135,7 +135,9 @@ function subAnswer() {
 // ---------- Render ----------
 function render() {
   if (!room || !me) return;
-  const s = room.state || {}, c = room.current, t = room.teams[me];
+  const s = efektif(room.state || {}, settingsOf(room)), c = room.current, t = room.teams[me];
+  faseTampil = s.phase;
+  jadwalkanBuka(s);
   const ranks = sortedTeams(room);
   const pk = peringkat(room);
   const pos = pk[me];
@@ -257,7 +259,7 @@ $("body").addEventListener("submit", async (e) => {
 $("body").addEventListener("click", async (e) => {
   const btn = e.target.closest("button");
   if (!btn || btn.disabled) return;
-  const s = room.state || {};
+  const s = efektif(room.state || {}, settingsOf(room));
   if (btn.dataset.amp) {
     document.querySelectorAll(".hp-amplop button").forEach((b) => b.disabled = true);
     try { await set(ref(db, `rooms/${code}/amplop/pilih/${me}`), btn.dataset.amp); navigator.vibrate?.(80); }
@@ -297,9 +299,11 @@ $("body").addEventListener("click", async (e) => {
   }
 });
 
+let faseTampil = null;
 function tick() {
-  const s = room?.state;
-  if (!s) return;
+  if (!room?.state) return;
+  const s = efektif(room.state, settingsOf(room));
+  if (me && s.phase !== faseTampil) { renderSig = ""; render(); }   // buka soal/buzzer tepat waktu
   const aktif = ["open", "ready", "buzz", "answering"].includes(s.phase);
   if (s.phase === "countdown" && $("hpHitung")) $("hpHitung").textContent = isPaused(s) ? "⏸" : Math.max(1, Math.ceil(secondsLeft(s)));
   $("timer").textContent = s.phase === "countdown" ? "" : aktif ? `${isPaused(s) ? "⏸" : "⏱"} ${Math.ceil(secondsLeft(s))}` : "";
@@ -318,3 +322,12 @@ setTimeout(() => onValue(ref(db, ".info/connected"), (s) => {
   if (!b) { b = document.createElement("div"); b.id = "putusBanner"; b.className = "putus-banner hidden"; b.textContent = "📴 Koneksi internet terputus — jawaban belum bisa terkirim. Periksa WiFi/data."; document.body.appendChild(b); }
   b.classList.toggle("hidden", s.val() === true);
 }), 3000);
+
+// Jadwalkan render tepat pada milidetik soal/buzzer dibuka (lebih presisi daripada interval tick)
+let _jadwal = null, _jadwalUntuk = null;
+function jadwalkanBuka(s) {
+  const target = ["countdown", "ready"].includes(s.phase) && !isPaused(s) ? s.endsAt : null;
+  if (target === _jadwalUntuk) return;
+  clearTimeout(_jadwal); _jadwalUntuk = target;
+  if (target) _jadwal = setTimeout(() => { renderSig = ""; render(); }, Math.max(0, target - serverNow()) + 1);
+}

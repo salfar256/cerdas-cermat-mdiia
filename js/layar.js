@@ -1,7 +1,7 @@
 import {
   daftar, ensureAnon, watchPublicRoom, pesanGagal, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft,
-  isPaused, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
-} from "./common.js?v=20261129150706";
+  isPaused, efektif, serverNow, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
+} from "./common.js?v=20261129152543";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
@@ -178,7 +178,9 @@ function poinTeks(ses, st) {
 
 function render() {
   if (!room) return;
-  const s = room.state || {}, c = room.current, st = settingsOf(room);
+  const st = settingsOf(room), s = efektif(room.state || {}, st), c = room.current;
+  faseTampil = s.phase;
+  jadwalkanBuka(s);
   $("judul").innerHTML = `${esc(room.meta?.name || "Cerdas Cermat")}<small>Ma'had Dirosah Islamiyah Ibnu Aqil</small>`;
   $("sesi").textContent = SESI_NAMA[s.session || 1];
 
@@ -363,10 +365,11 @@ function flash(html) {
 }
 
 // ---------- Timer, hitung mundur & detak ----------
-let lastCount = null, lastTick = null, prevPhaseKey = null;
+let lastCount = null, lastTick = null, prevPhaseKey = null, faseTampil = null;
 function tick() {
-  const s = room?.state;
-  if (!s) return;
+  if (!room?.state) return;
+  const s = efektif(room.state, settingsOf(room));
+  if (s.phase !== faseTampil) { renderSig = ""; render(); return; }
   const phaseKey = `${s.runId}|${s.phase}|${s.buzzKey}`;
 
   if (s.phase === "countdown") {
@@ -407,3 +410,12 @@ setInterval(tick, 100);
 // untuk pemeriksaan: lagu yang sedang diputar
 window.__cc = { musik: () => track?.key || null, vol: () => master?.gain.value };
 window.__cc.audio = () => ({ src: audioSrc, main: !!audioEl && !audioEl.paused, t: audioEl ? +audioEl.currentTime.toFixed(1) : null, bunyi: audioBerbunyi });
+
+// Jadwalkan render tepat pada milidetik soal/buzzer dibuka (lebih presisi daripada interval tick)
+let _jadwal = null, _jadwalUntuk = null;
+function jadwalkanBuka(s) {
+  const target = ["countdown", "ready"].includes(s.phase) && !isPaused(s) ? s.endsAt : null;
+  if (target === _jadwalUntuk) return;
+  clearTimeout(_jadwal); _jadwalUntuk = target;
+  if (target) _jadwal = setTimeout(() => { renderSig = ""; render(); }, Math.max(0, target - serverNow()) + 1);
+}
