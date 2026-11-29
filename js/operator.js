@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, APP_VERSI, pantauVersi, tahanJamSaat, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129192750";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129192750";
+} from "./common.js?v=20261129201141";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129201141";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -544,7 +544,8 @@ function engine() {
       if (semua || expired) { if (isian) act(base + "|judge", toJudging); else act(base + "|fin", () => finalizeS2()); }
     }
   }
-  if (s.phase === "countdown" && now >= s.endsAt) act(`${base}|cd`, afterCountdown);
+  // hitung mundur selesai — atau sudah ada tekanan buzzer (berarti di HP & server buzzer sudah terbuka)
+  if (s.phase === "countdown" && (now >= s.endsAt || (s.nextPhase === "ready" && tekananBuzz(s).length))) act(`${base}|cd`, afterCountdown);
   if (s.phase === "ready" || s.phase === "buzz") {
     // HP boleh menekan sejak detik buzzer menyala di HP-nya, sebelum operator memindah fase.
     const tekan = tekananBuzz(s);
@@ -657,7 +658,10 @@ async function finalizeS2(judged) {
 // atau data soal yang telat sampai TIDAK membuat kelompok mana pun dirugikan.
 // Operator menunggu sebentar (JENDELA_BUZZ) setelah tekanan pertama tiba agar tekanan dari HP
 // yang sinyalnya lebih lambat tetap ikut dibandingkan.
-const JENDELA_BUZZ = 1000;
+// Jendela diukur dengan stopwatch laptop operator sejak tekanan pertama TERLIHAT di sini, bukan dengan jam
+// server, agar keputusan tidak tertunda bila jam laptop operator sedikit meleset.
+const JENDELA_BUZZ = 800;
+const pertamaTerlihat = {};   // `${qid}|${buzzKey}` -> performance.now()
 function tekananBuzz(s) {
   const e = room.buzz?.[s.qid]?.[s.buzzKey] || {};
   return Object.entries(e).filter(([t, v]) => room.teams?.[t] && v && typeof v.ts === "number" && !s.locked?.[t])
@@ -666,10 +670,17 @@ function tekananBuzz(s) {
 function pemenangBuzz(s, tekan, now) {
   const berhak = teamList(room).filter((t) => t.uid && !s.locked?.[t.id]);
   const semua = berhak.length > 0 && berhak.every((t) => tekan.some((x) => x.t === t.id));
-  // jendela dihitung dari saat buzzer resmi dibuka (bukan dari tekanan HP yang jamnya kecepatan)
+  const k = `${s.qid}|${s.buzzKey}`;
+  if (pertamaTerlihat[k] == null) pertamaTerlihat[k] = performance.now();
+  const lewat = performance.now() - pertamaTerlihat[k];
+  // Tekanan dari HP yang jamnya kecepatan bisa tiba sebelum buzzer resmi dibuka (cap waktu server < jadwal buka):
+  // tambahkan selisihnya ke jendela. Semua perbandingan memakai cap waktu server pada tekanan, bukan jam laptop.
   const pertama = Math.min(...tekan.map((x) => x.ts));
-  const buka = s.phase === "ready" ? s.endsAt : (s.bukaAt ?? pertama);
-  if (!semua && now < Math.max(pertama, buka) + JENDELA_BUZZ) return null;
+  // saat buzzer benar-benar terbuka (waktu server): jadwal, atau lebih awal bila operator sudah membukanya
+  const buka = s.phase === "ready" ? s.endsAt
+    : Math.min(s.bukaAt ?? pertama, typeof s.bukaTs === "number" ? s.bukaTs : Infinity);
+  const tunggu = Math.min(3000, JENDELA_BUZZ + Math.max(0, buka - pertama));
+  if (!semua && lewat < tunggu) return null;
   return [...tekan].sort((a, b) => a.reaksi - b.reaksi || a.ts - b.ts)[0].t;
 }
 const dtk = (ms) => (ms / 1000).toFixed(2).replace(".", ",") + " dtk";
@@ -683,13 +694,13 @@ async function openBuzz() {
     hasil = await runTransaction(ref(db, `rooms/${code}/state`), (cur) => {
       if (cur === null) return null;   // data belum ada di cache lokal: Firebase akan mengulang dengan data server
       if (cur.phase !== "ready" || cur.qid !== s.qid || cur.buzzKey !== s.buzzKey || cur.paused) return undefined;
-      return { ...cur, phase: "buzz", bukaAt: cur.endsAt, endsAt: cur.endsAt + buzzMs(st), msg: "Buzzer dibuka! Tekan secepatnya" };
+      return { ...cur, phase: "buzz", bukaAt: cur.endsAt, bukaTs: serverTimestamp(), endsAt: cur.endsAt + buzzMs(st), msg: "Buzzer dibuka! Tekan secepatnya" };
     }, { applyLocally: false });
   } catch (e) { console.warn("openBuzz transaksi:", e); }
   // cadangan: bila transaksi gagal tetapi soal masih menunggu dibuka, buka dengan cara biasa
   const k = S();
   if (!hasil?.committed && k.phase === "ready" && k.qid === s.qid && k.buzzKey === s.buzzKey && !k.paused && !tekananBuzz(k).length) {
-    await update(R(), { "state/phase": "buzz", "state/bukaAt": k.endsAt, "state/endsAt": k.endsAt + buzzMs(st), "state/msg": "Buzzer dibuka! Tekan secepatnya" });
+    await update(R(), { "state/phase": "buzz", "state/bukaAt": k.endsAt, "state/bukaTs": serverTimestamp(), "state/endsAt": k.endsAt + buzzMs(st), "state/msg": "Buzzer dibuka! Tekan secepatnya" });
   }
 }
 
