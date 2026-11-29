@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
-  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam
-} from "./common.js?v=20261129183501";
+  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam, APP_VERSI, pantauVersi, FASE_AKTIF
+} from "./common.js?v=20261129190252";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -100,7 +100,7 @@ function renderSiap() {
 $("btnSiap").onclick = async () => {
   $("btnSiap").disabled = true;
   try {
-    await update(ref(db, `rooms/${code}/status/${me}`), { ready: true, readyAt: serverTimestamp(), away: false, online: true });
+    await update(ref(db, `rooms/${code}/status/${me}`), { ready: true, readyAt: serverTimestamp(), away: false, online: true, versi: APP_VERSI });
   } catch (ex) { alert("Gagal: " + (ex.code || ex.message)); }
   $("btnSiap").disabled = false;
 };
@@ -130,12 +130,13 @@ function mulaiPantau() {
     const r = ref(db, `rooms/${code}/status/${me}`);
     onDisconnect(r).update({ online: false });
     // halaman terbuka & terlihat (termasuk setelah refresh / tersambung lagi): hapus status "keluar"
-    update(r, { online: true, ready: true, ...(document.hidden ? {} : { away: false }) }).catch(() => {});
+    update(r, { online: true, ready: true, versi: APP_VERSI, ...(document.hidden ? {} : { away: false }) }).catch(() => {});
   });
   if (!document.hidden) update(statusRef(), { ready: true, away: false }).catch(() => {});
 }
 function statusRef() { return ref(db, `rooms/${code}/status/${me}`); }
 function pergi() {
+  if (window.__muatUlangVersi) return;
   if (pergiSekarang || !me || !room?.status?.[me]?.ready) return;
   pergiSekarang = true;
   update(statusRef(), { ready: true, away: true, awayAt: serverTimestamp(), pelanggaran: increment(1) }).catch(() => {});
@@ -408,3 +409,6 @@ function jadwalkanBuka(s) {
   clearTimeout(_jadwal); _jadwalUntuk = target;
   if (target) _jadwal = setTimeout(() => { renderSig = ""; render(); }, Math.max(0, target - serverNow()) + 1);
 }
+
+// muat ulang otomatis ke versi terbaru, hanya saat tidak sedang ada soal/buzzer
+pantauVersi(() => !room?.state || !FASE_AKTIF.includes(room.state.phase));

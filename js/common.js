@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129183501";
+import { firebaseConfig } from "./firebase-config.js?v=20261129190252";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -25,6 +25,51 @@ export {
   ref, onValue, get, set, update, remove, push, serverTimestamp, increment, onDisconnect, runTransaction,
   signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 };
+
+// ---- Versi aplikasi ----
+// GitHub Pages menyimpan cache halaman ±10 menit, sehingga sebagian HP bisa masih memakai versi lama
+// setelah pembaruan. Setiap halaman memeriksa versi.json; bila ada versi baru, halaman dimuat ulang
+// (peserta & layar otomatis saat tidak sedang ada soal, operator lewat tombol).
+export const APP_VERSI = "20261129190252";
+export async function versiTerbaru() {
+  try {
+    const r = await fetch(new URL("../versi.json", import.meta.url).href + "?t=" + Date.now(), { cache: "no-store" });
+    const j = await r.json();
+    return j && j.v ? String(j.v) : null;
+  } catch (e) { return null; }
+}
+export function muatUlangVersi(v) {
+  window.__muatUlangVersi = true;   // bukan pelanggaran "keluar halaman"
+  try { sessionStorage.setItem("cc_coba_versi", v); } catch (e) {}
+  const u = new URL(location.href);
+  u.searchParams.set("_v", v);
+  location.replace(u.href);
+}
+// aman(): boleh dimuat ulang sekarang? otomatis: true = muat ulang sendiri, false = tampilkan tombol saja
+export function pantauVersi(aman, otomatis = true) {
+  let baru = null;
+  const cek = async () => {
+    const v = baru || await versiTerbaru();
+    if (!v || v <= APP_VERSI) return;
+    baru = v;
+    // cegah muat ulang berulang bila server belum selesai memperbarui semua file
+    if (otomatis && sessionStorage.getItem("cc_coba_versi") === v) otomatis = false;
+    if (otomatis && aman()) { muatUlangVersi(v); return; }
+    let b = document.getElementById("bannerVersi");
+    if (!b) {
+      b = document.createElement("div"); b.id = "bannerVersi";
+      b.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#1d4ed8;color:#fff;padding:.5rem .8rem;font:600 14px/1.3 system-ui;display:flex;gap:.6rem;align-items:center;justify-content:center;flex-wrap:wrap";
+      b.innerHTML = `<span>🔄 Versi aplikasi baru tersedia.${otomatis ? " Halaman akan dimuat ulang setelah soal ini selesai." : ""}</span><button style="background:#fff;color:#1d4ed8;border:0;border-radius:6px;padding:.3rem .7rem;font-weight:700">Muat ulang sekarang</button>`;
+      b.querySelector("button").onclick = () => muatUlangVersi(v);
+      document.body.appendChild(b);
+    }
+  };
+  setTimeout(cek, 3000);
+  setInterval(cek, 45000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) cek(); });
+  setInterval(() => { if (otomatis && baru && aman()) muatUlangVersi(baru); }, 2000);
+}
+export const FASE_AKTIF = ["countdown", "open", "ready", "buzz", "answering", "judging", "pilihAmplop", "amplopDibuka"];
 
 // ---- Jam server (agar timer semua perangkat sama) ----
 // Perkiraan bawaan Firebase (.info/serverTimeOffset) hanya diukur sekali saat tersambung dan

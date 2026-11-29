@@ -10,4 +10,8 @@ for f in list(root.glob("*.html")) + list((root / "js").glob("*.js")):
     n = pat.sub(lambda m: f'{m.group(1)}?v={v}"', s)
     if n != s:
         f.write_text(n, encoding="utf-8")
+c = root / "js" / "common.js"
+s = c.read_text(encoding="utf-8")
+c.write_text(re.sub(r'export const APP_VERSI = "\w*";', f'export const APP_VERSI = "{v}";', s), encoding="utf-8")
+(root / "versi.json").write_text('{"v": "%s"}\n' % v, encoding="utf-8")
 print("versi", v)

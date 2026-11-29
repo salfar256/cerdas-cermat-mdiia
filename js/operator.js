@@ -1,9 +1,9 @@
 import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
-  settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129183501";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129183501";
+  settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, APP_VERSI, pantauVersi, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
+} from "./common.js?v=20261129190252";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129190252";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -118,12 +118,15 @@ function daftarOperator(c) {
     if (s.val() !== true) return;
     const r = ref(db, `rooms/${c}/operatorAktif/${opId}`);
     onDisconnect(r).remove();
-    set(r, { sejak: serverTimestamp(), perangkat: navigator.userAgent.slice(0, 80) }).catch(() => {});
+    set(r, { sejak: serverTimestamp(), perangkat: navigator.userAgent.slice(0, 80), versi: APP_VERSI }).catch(() => {});
   });
   window.addEventListener("pagehide", () => remove(ref(db, `rooms/${c}/operatorAktif/${opId}`)));
 }
 function bannerOperatorGanda() {
-  const n = Object.keys(room?.operatorAktif || {}).length;
+  const ops = Object.values(room?.operatorAktif || {});
+  const n = ops.length;
+  const lama = ops.filter((o) => o.versi !== APP_VERSI).length;
+  if (lama) return `<div class="peringatan-op" style="background:#9b1c1c">⚠️ Ada ${lama} halaman operator lain yang masih memakai VERSI LAMA. Tutup halaman itu atau tekan Ctrl+Shift+R di sana — versi berbeda dapat menimbulkan kesalahan penilaian.</div>`;
   return n > 1 ? `<div class="peringatan-op" style="background:#7a5a00">⚠️ Halaman operator sedang terbuka di ${n} tempat (perangkat/tab). Penilaian tetap aman (tidak dobel), tetapi sebaiknya tutup yang tidak dipakai.</div>` : "";
 }
 const S = () => (room && room.state) || {};
@@ -548,7 +551,11 @@ function engine() {
     if (tekan.length) {
       const w = pemenangBuzz(s, tekan, now);
       if (w) act(`${base}|${s.buzzKey}|win`, () => setAnswering(w, tekan));
-    } else if (s.phase === "ready" && now >= s.endsAt) act(`${base}|${s.buzzKey}|buka`, openBuzz);
+    } else if (s.phase === "ready" && now >= s.endsAt) {
+      act(`${base}|${s.buzzKey}|buka`, openBuzz);
+      // pengaman: bila 3 detik kemudian masih "ready" (mis. jaringan operator tersendat), coba buka sekali lagi
+      if (now >= s.endsAt + 3000) act(`${base}|${s.buzzKey}|buka2`, openBuzz);
+    }
     else if (s.phase === "buzz" && now > s.endsAt + GRACE_BUZZ) act(`${base}|${s.buzzKey}|none`, noBuzz);
   }
   if (s.phase === "answering") {
@@ -671,10 +678,19 @@ async function openBuzz() {
   const st = settingsOf(room), s = S();
   if (s.phase !== "ready") return;
   // transaksi: jangan menimpa bila pemenang sudah ditetapkan pada saat yang sama
-  await runTransaction(ref(db, `rooms/${code}/state`), (cur) => {
-    if (!cur || cur.phase !== "ready" || cur.qid !== s.qid || cur.buzzKey !== s.buzzKey || cur.paused) return undefined;
-    return { ...cur, phase: "buzz", bukaAt: cur.endsAt, endsAt: cur.endsAt + buzzMs(st), msg: "Buzzer dibuka! Tekan secepatnya" };
-  }, { applyLocally: false });
+  let hasil = null;
+  try {
+    hasil = await runTransaction(ref(db, `rooms/${code}/state`), (cur) => {
+      if (cur === null) return null;   // data belum ada di cache lokal: Firebase akan mengulang dengan data server
+      if (cur.phase !== "ready" || cur.qid !== s.qid || cur.buzzKey !== s.buzzKey || cur.paused) return undefined;
+      return { ...cur, phase: "buzz", bukaAt: cur.endsAt, endsAt: cur.endsAt + buzzMs(st), msg: "Buzzer dibuka! Tekan secepatnya" };
+    }, { applyLocally: false });
+  } catch (e) { console.warn("openBuzz transaksi:", e); }
+  // cadangan: bila transaksi gagal tetapi soal masih menunggu dibuka, buka dengan cara biasa
+  const k = S();
+  if (!hasil?.committed && k.phase === "ready" && k.qid === s.qid && k.buzzKey === s.buzzKey && !k.paused && !tekananBuzz(k).length) {
+    await update(R(), { "state/phase": "buzz", "state/bukaAt": k.endsAt, "state/endsAt": k.endsAt + buzzMs(st), "state/msg": "Buzzer dibuka! Tekan secepatnya" });
+  }
 }
 
 async function setAnswering(team, tekan = []) {
@@ -914,6 +930,7 @@ function badgeStatus(t) {
     : st.online === false ? `<span class="badge-st putus">📴 terputus</span>`
     : `<span class="badge-st siap">✅ siap</span>`;
   if (st.pelanggaran) b += `<span class="badge-st catat">⚠️ ${st.pelanggaran}× keluar</span>`;
+  if (st.versi !== APP_VERSI) b += `<span class="badge-st pergi" title="HP ini memakai versi aplikasi yang berbeda dengan operator">⚠️ versi lama — refresh HP</span>`;
   const sg = st.sinyal;
   if (sg && sg.rtt != null) {
     const buruk = sg.rtt > 300;
@@ -952,3 +969,5 @@ function renderLog() {
   const items = Object.values(room.log || {}).sort((a, b) => b.t - a.t).slice(0, 40);
   $("log").innerHTML = items.map((l) => `<div><span class="muted">${new Date(l.t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span> ${esc(l.text)}</div>`).join("") || `<span class="muted small">Belum ada catatan.</span>`;
 }
+
+pantauVersi(() => false, false);   // operator: cukup tampilkan tombol muat ulang
