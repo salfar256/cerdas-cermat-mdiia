@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129154623";
+} from "./common.js?v=20261129155832";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -222,7 +222,7 @@ function render() {
   } else if (s.phase === "answering") {
     if (s.answeringTeam === me && lisan) h = msg("🙋", "Anda tercepat!", "Ucapkan jawaban Anda kepada juri sekarang") + soalBox;
     else if (s.answeringTeam === me) h = msg("🙋", isian ? "Anda tercepat! Jawab:" : "Anda tercepat! Pilih jawaban:", isian ? "Ketik jawaban, atau jawab lisan kepada juri" : "") + soalBox + (sudah ? msg("📨", `Jawaban terkirim: ${teks(sudah)}`) : opsi(true));
-    else h = msg("🙋", `${nm(s.answeringTeam)} sedang menjawab`) + soalBox + opsi(false);
+    else h = msg("👀", `${nm(s.answeringTeam)} lebih cepat &amp; sedang menjawab`, buzzResult[bkey] === "kalah" ? "Anda kalah cepat. Simak jawabannya!" : "Simak jawabannya!") + soalBox + opsi(false);
   } else if (s.phase === "judging") {
     h = soalBox + (sudah && sudah !== "(lisan)" ? msg("📨", `Jawaban terkirim: ${teks(sudah)}`, "Juri sedang menilai...") : msg("⚖️", "Juri sedang menilai..."));
   } else if (s.phase === "reveal") {
