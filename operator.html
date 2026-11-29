@@ -7,7 +7,7 @@
   <title>Operator · Cerdas Cermat MDIIA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261129141537">
+  <link rel="stylesheet" href="css/style.css?v=20261129144040">
 </head>
 <body>
   <div class="topbar">
@@ -56,10 +56,11 @@
           </div>
           <div class="status-box" id="status" style="margin-top:1rem">—</div>
 
+          <div id="amplopPanel" class="amplop-panel hidden" style="margin-top:1rem"></div>
           <div style="margin-top:1rem" class="stack">
             <div class="row">
               <div class="grow"><label>Pilih soal</label><select id="pilihSoal"></select></div>
-              <div id="giliranWrap" class="hidden" style="min-width:170px"><label>Giliran</label><select id="pilihGiliran"></select></div>
+
             </div>
             <div class="row">
               <button class="btn besar" id="btnMulai">▶ Tampilkan soal</button>
@@ -112,7 +113,7 @@
             <div class="grid two">
               <div><label>Sesi 1: poin benar</label><input type="number" id="s1Correct"></div>
               <div><label>Sesi 1: waktu (detik)</label><input type="number" id="s1Time"></div>
-              <div><label>Sesi 1: jatah soal per kelompok</label><input type="number" id="s1PerTeam"></div>
+              <div><label>Sesi 1: soal per amplop</label><input type="number" id="s1PerTeam"></div>
               <div></div>
               <div><label>Sesi 2: poin benar ke-1,2,3,4</label><input type="text" id="s2Points"></div>
               <div><label>Sesi 2: waktu (detik)</label><input type="number" id="s2Time"></div>
@@ -135,6 +136,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/operator.js?v=20261129141537"></script>
+  <script type="module" src="js/operator.js?v=20261129144040"></script>
 </body>
 </html>

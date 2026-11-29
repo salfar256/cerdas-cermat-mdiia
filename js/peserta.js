@@ -1,7 +1,7 @@
 import {
-  db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom,
+  daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom,
   SESI_NAMA, OPTIONS, isPaused, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129141537";
+} from "./common.js?v=20261129144040";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -147,7 +147,7 @@ function render() {
   const qid = s.qid;
   const sudah = qid && myAns[qid];
   const bkey = `${qid}|${s.buzzKey}`;
-  const sig = JSON.stringify([isPaused(s), s.phase, s.session, qid, c?.qid, s.msg, s.turnTeam, s.answeringTeam, s.buzzKey, s.locked?.[me], sudah, buzzResult[bkey], room.reveal?.key, ranks.map((x) => x.score)]);
+  const sig = JSON.stringify([room.amplop?.list, room.amplop?.urutan, s.chooser, isPaused(s), s.phase, s.session, qid, c?.qid, s.msg, s.turnTeam, s.answeringTeam, s.buzzKey, s.locked?.[me], sudah, buzzResult[bkey], room.reveal?.key, ranks.map((x) => x.score)]);
   if (sig === renderSig) return;
   renderSig = sig;
 
@@ -171,7 +171,22 @@ function render() {
   const msg = (ico, text, sub = "") => `<div class="hp-msg"><span class="big">${ico}</span>${text}${sub ? `<div class="small muted" style="font-weight:500;margin-top:.4rem">${sub}</div>` : ""}</div>`;
   const nm = (id) => esc(room.teams[id]?.name || "");
 
-  if (s.phase === "intro") {
+  const A = room.amplop;
+  const gridAmplop = (bisa) => `<div class="hp-amplop">${Object.entries(A?.list || {}).sort((x, y) => x[1].nomor - y[1].nomor).map(([id, a]) => {
+    const t = a.team ? room.teams[a.team] : null;
+    return `<button data-amp="${id}" ${bisa && !a.team ? "" : "disabled"} style="${t ? `background:${t.color};color:#fff;border-color:${t.color}` : ""}">📩<b>${a.nomor}</b>${t ? `<small>${esc(t.name)}</small>` : ""}</button>`;
+  }).join("")}</div>`;
+  if (s.phase === "undian") {
+    const ke = daftar(A?.urutan).indexOf(me) + 1;
+    h = msg("🎲", `Urutan memilih amplop: ke-${ke}`, daftar(A?.urutan).map((t, i) => `${i + 1}. ${nm(t)}`).join(" · "));
+  } else if (s.phase === "pilihAmplop") {
+    h = s.chooser === me
+      ? (A?.pilih?.[me] ? msg("📩", "Pilihan terkirim", "Menunggu amplop dibuka...") : msg("👉", "Giliran Anda memilih amplop!", "Ketuk salah satu nomor amplop") + gridAmplop(true))
+      : msg("⏳", `${nm(s.chooser)} sedang memilih amplop`) + gridAmplop(false);
+  } else if (s.phase === "amplopDibuka") {
+    const no = A?.list?.[s.amplopBaru]?.nomor;
+    h = s.chooser === me ? msg("📩", `Anda mendapat Amplop ${no}`, "Bersiap menjawab soal-soal di dalamnya!") : msg("📩", `${nm(s.chooser)} mendapat Amplop ${no}`);
+  } else if (s.phase === "intro") {
     h = msg("🎬", SESI_NAMA[s.session || 1], "Simak pembukaan sesi di layar");
   } else if (s.phase === "recap") {
     h = msg("📊", `Rekap ${SESI_NAMA[s.recapSesi || s.session || 1]}`, `Anda peringkat ${pos} · skor ${fmtScore(t.score)}`);
@@ -242,6 +257,12 @@ $("body").addEventListener("click", async (e) => {
   const btn = e.target.closest("button");
   if (!btn || btn.disabled) return;
   const s = room.state || {};
+  if (btn.dataset.amp) {
+    document.querySelectorAll(".hp-amplop button").forEach((b) => b.disabled = true);
+    try { await set(ref(db, `rooms/${code}/amplop/pilih/${me}`), btn.dataset.amp); navigator.vibrate?.(80); }
+    catch (ex) { alert("Amplop tidak bisa dipilih (mungkin sudah diambil). Pilih amplop lain."); }
+    renderSig = ""; render(); return;
+  }
   if (btn.id === "jawabLisan") {
     btn.disabled = true;
     try {

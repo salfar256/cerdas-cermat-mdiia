@@ -18,7 +18,8 @@ Alamat setelah aktif: **https://salfar256.github.io/cerdas-cermat-mdiia/**
 
 ## Aturan permainan (bawaan, bisa diubah di operator)
 
-- **Sesi 1 – Soal Kelompok:** kelompok 1 menghabiskan jatahnya dulu (bawaan 5 soal), lalu kelompok 2, dan seterusnya. Benar **+100**, salah/tidak menjawab: soal hangus (0). Waktu 30 detik.
+- **Sesi 1 – Pilih Amplop:** aplikasi menyiapkan amplop sebanyak jumlah kelompok + 2 (bawaan 5 soal per amplop) dan mengundi urutan memilih. Kelompok memilih nomor amplop dari HP (atau dipilihkan operator), lalu menjawab semua soal di amplopnya. Benar **+100**, salah/tidak menjawab: soal hangus (0). Waktu 30 detik.
+  Isi amplop dibagi otomatis dengan komposisi tipe soal yang sama di setiap amplop; atau isi kolom **amplop** di bank soal untuk menyusun sendiri.
 - **Sesi 2 – Adu Cepat:** semua kelompok menjawab. Hanya jawaban benar yang diurutkan berdasarkan waktu masuk ke server: **+100 / +80 / +60 / +40**. Salah = 0. Waktu 20 detik.
 - **Sesi 3 – Rebutan:** jeda baca soal 3 detik, lalu tombol dibuka 15 detik. Yang pertama menekan menjawab dalam 10 detik. Benar **+100**, salah **−50**, lalu kelompok itu terkunci dan rebutan dibuka lagi untuk kelompok lain.
 
@@ -89,12 +90,13 @@ Soal, pilihan, dan kunci boleh ditulis dengan huruf Arab berharakat (ketik langs
 
 ## Format impor soal
 
-Kolom (baris pertama judul): `sesi, tipe, paket, soal, a, b, c, d, kunci, media`
+Kolom (baris pertama judul): `sesi, tipe, paket, soal, a, b, c, d, kunci, media, amplop`
 - `sesi`: 1, 2, atau 3
 - `tipe`: `pg`, `isian`, atau `lisan` (untuk isian/lisan, kolom a–d dikosongkan dan `kunci` diisi teks jawaban)
 - `paket`: opsional (mis. "Babak Final"). Ruang lomba bisa dibatasi ke satu paket.
 - `kunci`: A/B/C/D untuk pg, teks jawaban untuk isian/lisan
 - `media`: opsional, nama file di folder `media/` atau link https://
+- `amplop`: opsional (sesi 1), nomor amplop. Kosongkan agar dibagi otomatis.
 
 Contoh ada di `template-soal.csv`, atau unduh template Excel dari halaman Bank Soal.
 

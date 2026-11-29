@@ -1,9 +1,9 @@
 import {
-  auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
+  daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129141537";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129141537";
+} from "./common.js?v=20261129144040";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129144040";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -183,7 +183,7 @@ const normSoal = (t) => String(t || "").toLowerCase().replace(/\s+/g, " ").trim(
 
 // Soal dianggap sudah dipakai jika ID-nya sudah dipakai ATAU teks soalnya sama dengan soal yang sudah dipakai
 // (mencegah soal kembar, misalnya karena paket terimpor dua kali).
-function soalUntukSesi(sesi) {
+function poolSoal(sesi) {
   const paket = room?.meta?.paket || "";
   const used = room?.used || {};
   const usedText = new Set(Object.keys(used).filter((id) => bank[id]).map((id) => normSoal(bank[id].soal) + "|" + (bank[id].media || "")));
@@ -197,41 +197,156 @@ function soalUntukSesi(sesi) {
     .map((q) => ({ ...q, used: !!used[q.id] || usedText.has(normSoal(q.soal) + "|" + (q.media || "")) }));
 }
 
+// Sesi 1: hanya soal di amplop yang sedang dibuka, sesuai urutan di amplop
+function soalUntukSesi(sesi) {
+  if (sesi !== 1) return poolSoal(sesi);
+  const A = room?.amplop;
+  if (!A?.aktif) return [];
+  const byId = Object.fromEntries(poolSoal(1).map((q) => [q.id, q]));
+  const used = room?.used || {};
+  return daftar(A.soal?.[A.aktif]).map((id) => byId[id] || (bank[id] ? { id, ...bank[id], used: !!used[id] } : null)).filter(Boolean);
+}
+
 function renderPilihSoal() {
   const sesi = S().session || 1;
   const list = soalUntukSesi(sesi);
   const unused = list.filter((q) => !q.used);
-  const sig = sesi + "|" + unused.map((q) => q.id).join(",") + "|" + list.length;
+  const sig = sesi + "|" + (room.amplop?.aktif || "") + "|" + unused.map((q) => q.id).join(",") + "|" + list.length;
   if (sig === soalSig) return;
   soalSig = sig;
   const cur = $("pilihSoal").value;
   const dipakai = list.length - unused.length;
   $("pilihSoal").innerHTML = unused.length
     ? `<optgroup label="Sisa ${unused.length} soal · ${dipakai} sudah dipakai">${unused.map((q, i) => `<option value="${q.id}">${i + 1}. ${q.media ? (mediaJenis(q.media) === "audio" ? "🔊 " : "🖼️ ") : ""}${esc((q.soal || "").slice(0, 90))}</option>`).join("")}</optgroup>`
-    : `<option value="">${list.length ? `— Semua ${list.length} soal sesi ini sudah dipakai —` : "— Belum ada soal untuk sesi ini —"}</option>`;
+    : `<option value="">${sesi === 1 && !room.amplop?.aktif ? "— Amplop belum dipilih —" : list.length ? `— Semua ${list.length} soal ${sesi === 1 ? "amplop" : "sesi"} ini sudah dipakai —` : "— Belum ada soal untuk sesi ini —"}</option>`;
   if (cur && unused.some((q) => q.id === cur)) $("pilihSoal").value = cur;
   else if (unused[0]) $("pilihSoal").value = unused[0].id;
   $("btnMulai").disabled = !unused.length;
 }
 
-function renderGiliran() {
-  const s = S();
-  $("giliranWrap").classList.toggle("hidden", (s.session || 1) !== 1);
-  const next = nextTurn();
-  const cur = $("pilihGiliran").dataset.auto === "0" ? $("pilihGiliran").value : next?.id;
-  const cnt = room.meta?.s1count || {}, quota = settingsOf(room).s1PerTeam;
-  $("pilihGiliran").innerHTML = teamList(room).map((t) => `<option value="${t.id}">${esc(t.name)} (${cnt[t.id] || 0}/${quota})</option>`).join("");
-  if (cur) $("pilihGiliran").value = cur;
+// =================================================================
+// SESI 1: PILIH AMPLOP
+// =================================================================
+const acak = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// Bagi soal sesi 1 ke n amplop @ per soal. Kolom "amplop" di bank soal dipakai bila diisi;
+// sisanya dibagi otomatis dengan komposisi tipe soal yang seimbang di setiap amplop.
+function bagiAmplop(n, per) {
+  const pool = poolSoal(1).filter((q) => !q.used);
+  const isi = {};
+  for (let a = 1; a <= n; a++) isi[a] = [];
+  const sisa = [];
+  pool.forEach((q) => { const a = Number(q.amplop); if (a >= 1 && a <= n && isi[a].length < per) isi[a].push(q.id); else sisa.push(q); });
+  const manual = new Set(Object.keys(isi).filter((a) => isi[a].length).map(Number));
+  const target = Object.keys(isi).map(Number).filter((a) => !manual.has(a));
+  const perTipe = {};
+  sisa.forEach((q) => { (perTipe[q.tipe || "pg"] ||= []).push(q); });
+  let k = 0;
+  for (const tp of ["pg", "isian", "lisan"]) {
+    for (const q of acak(perTipe[tp] || [])) {
+      for (let c = 0; c < target.length; c++) {
+        const a = target[(k + c) % target.length];
+        if (isi[a].length < per) { isi[a].push(q.id); k = (k + c + 1) % target.length; break; }
+      }
+    }
+  }
+  target.forEach((a) => { isi[a] = acak(isi[a]); });
+  return isi;
 }
 
-// Sesi 1: kelompok pertama menghabiskan jatahnya dulu, baru kelompok berikutnya.
-function nextTurn() {
-  const teams = teamList(room);
-  const cnt = room.meta?.s1count || {}, quota = settingsOf(room).s1PerTeam;
-  return teams.find((t) => (cnt[t.id] || 0) < quota) ||
-    teams.reduce((m, t) => ((cnt[t.id] || 0) < (cnt[m.id] || 0) ? t : m), teams[0]);
+async function siapkanAmplop() {
+  const teams = teamList(room), n = teams.length + 2, per = settingsOf(room).s1PerTeam || 5;
+  const tersedia = poolSoal(1).filter((q) => !q.used).length;
+  if (room.amplop && !confirm("Undi ulang? Semua pilihan amplop sebelumnya dihapus.")) return;
+  if (tersedia < n * per && !confirm(`Soal sesi 1 yang tersedia ${tersedia}, sedangkan ${n} amplop × ${per} soal butuh ${n * per}. Sebagian amplop akan berisi lebih sedikit soal. Lanjutkan?`)) return;
+  const isi = bagiAmplop(n, per);
+  const list = {}, soal = {};
+  for (let a = 1; a <= n; a++) { list["a" + a] = { nomor: a }; soal["a" + a] = isi[a]; }
+  const urutan = acak(teams.map((t) => t.id));
+  const upd = {
+    amplop: { runId: push(ref(db, "x")).key, list, soal, urutan, idx: 0, aktif: null, pilih: null },
+    state: { session: 1, phase: "undian", msg: "Mengundi urutan memilih amplop..." }, current: null, reveal: null
+  };
+  logEntry(upd, `Undian urutan memilih amplop: ${urutan.map((t) => room.teams[t].name).join(" → ")}`);
+  await update(R(), upd);
 }
-$("pilihGiliran").onchange = () => { $("pilihGiliran").dataset.auto = "0"; };
+
+async function mulaiPilih(idx) {
+  const A = room.amplop, chooser = daftar(A.urutan)[idx];
+  await update(R(), { "amplop/idx": idx, "amplop/aktif": null,
+    state: { session: 1, phase: "pilihAmplop", chooser, msg: `${room.teams[chooser].name} memilih amplop` }, current: null, reveal: null });
+}
+
+async function lanjutPilih() {
+  const A = room.amplop, idx = (A.idx || 0) + 1;
+  if (idx >= daftar(A.urutan).length) {
+    await update(R(), { "amplop/aktif": null, state: { session: 1, phase: "recap", recapSesi: 1, msg: "" }, current: null, reveal: null });
+  } else await mulaiPilih(idx);
+}
+
+// Mesin: proses pilihan amplop dari HP peserta (atau dari operator)
+async function bukaAmplop(chooser, id) {
+  const A = room.amplop;
+  if (!A.list?.[id] || A.list[id].team) {         // amplop tidak ada / sudah diambil: minta pilih ulang
+    await update(R(), { [`amplop/pilih/${chooser}`]: null });
+    return;
+  }
+  const nm = room.teams[chooser].name, nomor = A.list[id].nomor;
+  const upd = {
+    [`amplop/list/${id}/team`]: chooser, "amplop/aktif": id,
+    state: { session: 1, phase: "amplopDibuka", chooser, turnTeam: chooser, amplopBaru: id, msg: `${nm} memilih Amplop ${nomor}` },
+    current: null, reveal: null
+  };
+  sfx(upd, "benar");
+  logEntry(upd, `${nm} memilih Amplop ${nomor} (${daftar(A.soal?.[id]).length} soal)`);
+  await update(R(), upd);
+}
+
+function renderAmplopPanel() {
+  const el = $("amplopPanel"), s = S();
+  const tampil = (s.session || 1) === 1;
+  el.classList.toggle("hidden", !tampil);
+  if (!tampil) return;
+  const A = room.amplop, nm = (id) => esc(room.teams[id]?.name || "");
+  if (!A) {
+    el.innerHTML = `<div class="row between"><div><b>Sesi 1 · Pilih Amplop</b><div class="small muted">${teamList(room).length + 2} amplop × ${settingsOf(room).s1PerTeam} soal. Urutan memilih diundi aplikasi.</div></div>
+      <button class="btn emas" data-amp="siapkan">🎲 Undi urutan & siapkan amplop</button></div>`;
+    return;
+  }
+  const sisaAktif = A.aktif ? soalUntukSesi(1).filter((q) => !q.used).length : 0;
+  const urut = daftar(A.urutan).map((t, i) => `<span class="pill ${i < (A.idx || 0) || (i === A.idx && A.aktif && !sisaAktif) ? "abu" : i === A.idx ? "emas" : ""}">${i + 1}. ${nm(t)}</span>`).join(" ");
+  const kartu = Object.entries(A.list || {}).sort((x, y) => x[1].nomor - y[1].nomor).map(([id, a]) => {
+    const t = a.team ? room.teams[a.team] : null;
+    const bisa = s.phase === "pilihAmplop" && !a.team;
+    return `<button class="amplop-mini ${a.team ? "terambil" : ""}" ${bisa ? `data-amp="pilih|${id}"` : "disabled"} style="${t ? `background:${t.color};color:#fff` : ""}">
+      📩 ${a.nomor}<small>${t ? esc(t.name) : `${daftar(A.soal?.[id]).length} soal`}</small></button>`;
+  }).join("");
+  let aksi = "";
+  if (s.phase === "undian") aksi = `<button class="btn besar" data-amp="mulai">▶ Mulai pilih amplop</button>`;
+  else if (s.phase === "pilihAmplop") aksi = `<div class="status-box">Menunggu <b>${nm(s.chooser)}</b> memilih amplop di HP… (atau klik amplop di atas untuk memilihkan)</div>`;
+  else if (A.aktif) {
+    const no = A.list[A.aktif].nomor, own = A.list[A.aktif].team;
+    aksi = sisaAktif
+      ? `<div class="small">Amplop ${no} milik <b>${nm(own)}</b> · sisa <b>${sisaAktif}</b> soal. Tekan <b>Tampilkan soal</b>.</div>`
+      : isActive() ? "" : `<button class="btn besar" data-amp="lanjut">${(A.idx || 0) + 1 < daftar(A.urutan).length ? `➡️ ${nm(daftar(A.urutan)[(A.idx || 0) + 1])} memilih amplop` : "📊 Semua selesai — rekap Sesi 1"}</button>`;
+  } else if ((A.idx || 0) < daftar(A.urutan).length) aksi = `<button class="btn besar" data-amp="mulai">▶ Lanjut pilih amplop (${nm(daftar(A.urutan)[A.idx || 0])})</button>`;
+  el.innerHTML = `<div class="row between"><b>Sesi 1 · Pilih Amplop</b><a href="javascript:void 0" class="small" data-amp="siapkan">Undi ulang</a></div>
+    <div class="small muted" style="margin:.3rem 0">Urutan memilih: ${urut}</div>
+    <div class="amplop-grid-mini">${kartu}</div><div style="margin-top:.6rem">${aksi}</div>`;
+}
+
+$("amplopPanel").onclick = async (e) => {
+  const d = e.target.closest("[data-amp]")?.dataset.amp;
+  if (!d) return;
+  if (d === "siapkan") await siapkanAmplop();
+  if (d === "mulai") await mulaiPilih(room.amplop.idx || 0);
+  if (d === "lanjut") await lanjutPilih();
+  if (d.startsWith("pilih|")) {
+    const s = S();
+    if (s.phase === "pilihAmplop" && confirm(`Pilihkan Amplop ${room.amplop.list[d.slice(6)].nomor} untuk ${room.teams[s.chooser].name}?`))
+      await update(R(), { [`amplop/pilih/${s.chooser}`]: d.slice(6) });
+  }
+};
 
 // ---------- Mulai soal ----------
 $("btnMulai").onclick = async () => {
@@ -250,12 +365,12 @@ $("btnMulai").onclick = async () => {
   const state = { session: sesi, qid, number: n, runId: push(ref(db, "x")).key, openedAt: serverTimestamp(), buzzKey: "b1", msg: "" };
   const upd = {};
   if (sesi === 1) {
-    const turn = $("pilihGiliran").value || teams[0].id;
-    const ke = (room.meta?.s1count?.[turn] || 0) + 1;
+    const A = room.amplop;
+    if (!A?.aktif) { toast("Amplop belum dipilih"); return; }
+    const turn = A.list[A.aktif].team, isiAmp = soalUntukSesi(1);
+    const ke = isiAmp.filter((x) => x.used).length + 1;
     state.phase = "open"; state.turnTeam = turn; state.endsAt = serverNow() + (st.s1Time + durAudio) * 1000;
-    state.msg = `Giliran ${room.teams[turn].name} · soal ke-${ke} dari ${st.s1PerTeam}`;
-    upd[`meta/s1count/${turn}`] = ke;
-    $("pilihGiliran").dataset.auto = "1";
+    state.msg = `${room.teams[turn].name} · Amplop ${A.list[A.aktif].nomor} · soal ke-${ke} dari ${isiAmp.length}`;
   } else if (sesi === 2) {
     state.phase = "open"; state.endsAt = serverNow() + (st.s2Time + durAudio) * 1000;
     state.msg = "Semua kelompok jawab secepatnya!";
@@ -343,7 +458,7 @@ $("btnJuara").onclick = () => update(R(), { "state/phase": "final", "state/msg":
 
 $("btnResetSkor").onclick = async () => {
   if (!confirm("Reset lomba? Semua skor jadi 0, tanda soal terpakai dihapus, dan catatan dikosongkan.")) return;
-  const upd = { used: null, answers: null, buzz: null, log: null, proses: null, current: null, reveal: null, "meta/count": null, "meta/s1count": null, judge: null, state: { session: 1, phase: "idle", msg: "" } };
+  const upd = { used: null, answers: null, buzz: null, log: null, proses: null, current: null, reveal: null, "meta/count": null, "meta/s1count": null, judge: null, amplop: null, state: { session: 1, phase: "idle", msg: "" } };
   teamList(room).forEach((t) => { upd[`teams/${t.id}/score`] = 0; upd[`teams/${t.id}/per`] = null; if (room.status?.[t.id]) upd[`status/${t.id}/pelanggaran`] = 0; });
   await update(R(), upd);
 };
@@ -391,6 +506,10 @@ function act(key, fn) {
 function engine() {
   if (!room) return;
   const s = S();
+  if (s.session === 1 && s.phase === "pilihAmplop" && room.amplop) {
+    const id = room.amplop.pilih?.[s.chooser];
+    if (id) act(`amplop|${room.amplop.runId}|${s.chooser}|${id}`, () => bukaAmplop(s.chooser, id));
+  }
   if (!s.qid) return;
   const base = `${s.qid}|${s.runId}`;
   const ans = room.answers?.[s.qid] || {};
@@ -578,7 +697,7 @@ function render() {
   const s = S();
   document.querySelectorAll("#sesiTabs button").forEach((b) => b.classList.toggle("aktif", Number(b.dataset.sesi) === (s.session || 1)));
   renderPilihSoal();
-  renderGiliran();
+  renderAmplopPanel();
   renderStatus();
   renderPreview();
   renderTeams();
@@ -599,6 +718,9 @@ const FASE = {
   buzz: "Buzzer dibuka",
   answering: "Menunggu jawaban penekan buzzer",
   intro: "Pembukaan sesi (musik pembukaan diputar di layar)",
+  undian: "Layar menampilkan hasil undian urutan memilih amplop",
+  pilihAmplop: "Kelompok sedang memilih amplop",
+  amplopDibuka: "Amplop dibuka — tekan Tampilkan soal",
   countdown: "Hitung mundur sebelum soal",
   recap: "Layar menampilkan rekap sesi",
   judging: "Menunggu keputusan juri (klik Benar/Salah)",

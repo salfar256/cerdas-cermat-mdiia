@@ -1,5 +1,5 @@
-import { db, ref, onValue, push, set, update, remove, esc, teks, mediaJenis, mediaUrl } from "./common.js?v=20261129141537";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129141537";
+import { db, ref, onValue, push, set, update, remove, esc, teks, mediaJenis, mediaUrl } from "./common.js?v=20261129144040";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129144040";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -40,7 +40,7 @@ function renderList() {
     <tr>
       <td>${i + 1}</td>
       <td><span class="pill ${q.sesi == 3 ? "merah" : q.sesi == 2 ? "emas" : ""}">S${q.sesi}</span>${q.paket ? `<div class="small muted">${esc(q.paket)}</div>` : ""}</td>
-      <td>${q.tipe === "isian" ? `<span class="pill emas">Isian</span> ` : q.tipe === "lisan" ? `<span class="pill emas">Lisan</span> ` : ""}${q.media ? `<span class="pill">${mediaJenis(q.media) === "audio" ? "🔊" : "🖼️"} ${esc(q.media)}</span> ` : ""}${teks(q.soal)}${q.tipe === "isian" || q.tipe === "lisan" ? "" : `<div class="small muted">A. ${teks(q.a)} · B. ${teks(q.b)} · C. ${teks(q.c)} · D. ${teks(q.d)}</div>`}</td>
+      <td>${q.tipe === "isian" ? `<span class="pill emas">Isian</span> ` : q.tipe === "lisan" ? `<span class="pill emas">Lisan</span> ` : ""}${q.amplop && q.sesi == 1 ? `<span class="pill emas">📩 ${esc(q.amplop)}</span> ` : ""}${q.media ? `<span class="pill">${mediaJenis(q.media) === "audio" ? "🔊" : "🖼️"} ${esc(q.media)}</span> ` : ""}${teks(q.soal)}${q.tipe === "isian" || q.tipe === "lisan" ? "" : `<div class="small muted">A. ${teks(q.a)} · B. ${teks(q.b)} · C. ${teks(q.c)} · D. ${teks(q.d)}</div>`}</td>
       <td><b>${teks(q.kunci)}</b></td>
       <td style="white-space:nowrap">
         <button class="btn abu kecil" data-edit="${q.id}">Ubah</button>
@@ -59,6 +59,7 @@ $("tbody").onclick = async (e) => {
     $("qId").value = ed; $("qSesi").value = q.sesi; $("qPaket").value = q.paket || "";
     $("qTipe").value = q.tipe || "pg"; setTipe();
     $("qMedia").value = q.media || ""; previewMedia();
+    $("qAmplop").value = q.amplop || "";
     $("qSoal").value = q.soal; $("qA").value = q.a || ""; $("qB").value = q.b || ""; $("qC").value = q.c || ""; $("qD").value = q.d || "";
     if (q.tipe === "isian" || q.tipe === "lisan") $("qKunciIsian").value = q.kunci; else $("qKunci").value = q.kunci; $("formJudul").textContent = "Ubah Soal";
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -101,10 +102,12 @@ $("form").onsubmit = async (e) => {
   }
   const data = isian
     ? { sesi: Number($("qSesi").value), tipe: $("qTipe").value, paket: $("qPaket").value.trim(), soal: $("qSoal").value.trim(),
-        a: null, b: null, c: null, d: null, kunci: $("qKunciIsian").value.trim(), media: $("qMedia").value.trim() || null }
+        a: null, b: null, c: null, d: null, kunci: $("qKunciIsian").value.trim(), media: $("qMedia").value.trim() || null,
+        amplop: $("qSesi").value === "1" && Number($("qAmplop").value) > 0 ? Number($("qAmplop").value) : null }
     : { sesi: Number($("qSesi").value), tipe: "pg", paket: $("qPaket").value.trim(),
         soal: $("qSoal").value.trim(), a: $("qA").value.trim(), b: $("qB").value.trim(),
-        c: $("qC").value.trim(), d: $("qD").value.trim(), kunci: $("qKunci").value, media: $("qMedia").value.trim() || null };
+        c: $("qC").value.trim(), d: $("qD").value.trim(), kunci: $("qKunci").value, media: $("qMedia").value.trim() || null,
+        amplop: $("qSesi").value === "1" && Number($("qAmplop").value) > 0 ? Number($("qAmplop").value) : null };
   const id = $("qId").value;
   if (id) { await update(ref(db, `bank/${id}`), data); toast("Soal diperbarui"); }
   else { await set(push(ref(db, "bank")), { ...data, dibuat: Date.now() }); toast("Soal ditambahkan"); }
@@ -121,7 +124,7 @@ $("hapusFilter").onclick = async () => {
 };
 
 // ---------- Template & ekspor ----------
-const HEADER = ["sesi", "tipe", "paket", "soal", "a", "b", "c", "d", "kunci", "media"];
+const HEADER = ["sesi", "tipe", "paket", "soal", "a", "b", "c", "d", "kunci", "media", "amplop"];
 const CONTOH = [
   [1, "pg", "Babak 1", "Siapa pengarang kitab Alfiyah?", "Imam Nawawi", "Ibnu Malik", "Imam Ghazali", "Ibnu Hajar", "B", ""],
   [1, "isian", "Babak 1", "Siapakah tokoh pada gambar ini?", "", "", "", "", "KH. Hasyim Asy'ari", "kh-hasyim-asyari.jpg"],
@@ -145,7 +148,7 @@ $("tplXlsx").onclick = () => {
   XLSX.writeFile(wb, "template-soal.xlsx");
 };
 $("ekspor").onclick = () => {
-  const rows = items().map((q) => [q.sesi, q.tipe || "pg", q.paket || "", q.soal, q.a || "", q.b || "", q.c || "", q.d || "", q.kunci, q.media || ""]);
+  const rows = items().map((q) => [q.sesi, q.tipe || "pg", q.paket || "", q.soal, q.a || "", q.b || "", q.c || "", q.d || "", q.kunci, q.media || "", q.amplop || ""]);
   const ws = XLSX.utils.aoa_to_sheet([HEADER, ...rows]);
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Soal");
   XLSX.writeFile(wb, "bank-soal-cerdas-cermat.xlsx");
@@ -162,7 +165,8 @@ const ALIAS = {
   d: ["d", "opsi d", "pilihan d", "opsid"],
   kunci: ["kunci", "jawaban", "kunci jawaban", "answer"],
   tipe: ["tipe", "jenis", "tipe soal", "jenis soal"],
-  media: ["media", "gambar", "audio", "file media", "file"]
+  media: ["media", "gambar", "audio", "file media", "file"],
+  amplop: ["amplop", "no amplop", "nomor amplop"]
 };
 function normKey(k) { return String(k).toLowerCase().replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim(); }
 
@@ -189,8 +193,10 @@ function parseWorkbook(wb) {
     if (lisan && sesi === 2) errs.push("soal lisan tidak dipakai di sesi 2");
     if (!m.soal && !m.a && !m.sesi) return; // baris kosong
     if (errs.length) bad.push(`Baris ${i + 2}: ${errs.join(", ")}`);
-    else if (isian) ok.push({ sesi, tipe: lisan ? "lisan" : "isian", paket: m.paket || "", soal: m.soal, kunci, ...(m.media ? { media: m.media } : {}) });
-    else ok.push({ sesi, tipe: "pg", paket: m.paket || "", soal: m.soal, a: m.a, b: m.b, c: m.c, d: m.d, kunci, ...(m.media ? { media: m.media } : {}) });
+    const ext = { ...(m.media ? { media: m.media } : {}), ...(sesi === 1 && Number(m.amplop) > 0 ? { amplop: Number(m.amplop) } : {}) };
+    if (errs.length) { /* sudah dicatat */ }
+    else if (isian) ok.push({ sesi, tipe: lisan ? "lisan" : "isian", paket: m.paket || "", soal: m.soal, kunci, ...ext });
+    else ok.push({ sesi, tipe: "pg", paket: m.paket || "", soal: m.soal, a: m.a, b: m.b, c: m.c, d: m.d, kunci, ...ext });
   });
   return { ok, bad };
 }

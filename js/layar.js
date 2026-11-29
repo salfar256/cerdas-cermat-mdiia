@@ -1,7 +1,7 @@
 import {
-  ensureAnon, watchPublicRoom, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft,
+  daftar, ensureAnon, watchPublicRoom, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft,
   isPaused, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
-} from "./common.js?v=20261129141537";
+} from "./common.js?v=20261129144040";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
@@ -167,7 +167,7 @@ function beep(freq, dur = 0.12, vol = 0.6, type = "sine") {
 // TAMPILAN
 // =================================================================
 const ATURAN = {
-  1: ["Kelompok menjawab jatah soalnya secara berurutan, mulai dari kelompok pertama.", "Jawab benar mendapat poin. Jawaban salah: soal hangus."],
+  1: ["Setiap kelompok memilih satu amplop soal sesuai urutan undian, lalu menjawab semua soal di dalamnya.", "Jawab benar mendapat poin. Jawaban salah: soal hangus."],
   2: ["Semua kelompok menjawab soal yang sama.", "Makin cepat dan benar, makin besar poinnya. Salah = 0."],
   3: ["Tekan tombol ANGKAT TANGAN paling cepat untuk menjawab.", "Benar menambah poin, salah mengurangi poin dan soal dibuka lagi untuk kelompok lain."]
 };
@@ -182,7 +182,7 @@ function render() {
   $("judul").innerHTML = `${esc(room.meta?.name || "Cerdas Cermat")}<small>Ma'had Dirosah Islamiyah Ibnu Aqil</small>`;
   $("sesi").textContent = SESI_NAMA[s.session || 1];
 
-  const sig = JSON.stringify([s, c, room.reveal, room.teams, st]);
+  const sig = JSON.stringify([s, c, room.reveal, room.teams, st, room.amplop?.list, room.amplop?.urutan]);
   if (sig !== renderSig) {
     renderSig = sig;
     renderMain(s, c, st);
@@ -208,6 +208,7 @@ function renderMain(s, c, st) {
       ${seri ? `<p>⚖️ Skor juara seri, perlu soal tambahan (tie-breaker)</p>` : ""}</div>`;
     return;
   }
+  if (["undian", "pilihAmplop", "amplopDibuka"].includes(s.phase)) { renderAmplop(main, s); return; }
   if (s.phase === "intro") {
     main.innerHTML = `<div class="layar-besar intro">
       <div class="intro-sesi">SESI ${ses}</div>
@@ -281,6 +282,27 @@ function renderMain(s, c, st) {
     ${hasil}`;
 }
 
+// ---------- Sesi 1: undian & amplop ----------
+function renderAmplop(main, s) {
+  const A = room.amplop || {}, nm = (id) => esc(room.teams[id]?.name || "");
+  if (s.phase === "undian") {
+    main.innerHTML = `<div class="layar-besar"><h1 class="muncul">🎲 Urutan Memilih Amplop</h1><div class="garis-emas lebar"></div>
+      <div class="undian">${daftar(A.urutan).map((t, i) => `<div class="undian-kartu" style="background:${room.teams[t]?.color};animation-delay:${0.6 + i * 0.9}s"><span>${i + 1}</span>${nm(t)}</div>`).join("")}</div></div>`;
+    return;
+  }
+  const baru = s.phase === "amplopDibuka" ? s.amplopBaru : null;
+  const kartu = Object.entries(A.list || {}).sort((x, y) => x[1].nomor - y[1].nomor).map(([id, a]) => {
+    const t = a.team ? room.teams[a.team] : null;
+    return `<div class="amplop ${t ? "terambil" : ""} ${id === baru ? "baru" : ""}" style="${t ? `--warna:${t.color}` : ""}">
+      <div class="amplop-ikon">${t ? "📨" : "✉️"}</div><div class="amplop-no">${a.nomor}</div>${t ? `<div class="amplop-tim">${nm(a.team)}</div>` : ""}</div>`;
+  }).join("");
+  const judul = s.phase === "amplopDibuka"
+    ? `📩 ${nm(s.chooser)} mendapat <span class="emas-teks">Amplop ${A.list?.[baru]?.nomor}</span>`
+    : `👉 Giliran <span class="emas-teks">${nm(s.chooser)}</span> memilih amplop`;
+  main.innerHTML = `<div class="layar-besar"><h1 class="judul-amplop muncul">${judul}</h1>
+    <div class="amplop-grid" style="grid-template-columns:repeat(${Math.min(6, Object.keys(A.list || {}).length)}, 1fr)">${kartu}</div></div>`;
+}
+
 // ---------- Papan skor beranimasi ----------
 const shown = {};           // skor yang sedang tampil per kelompok
 let leaderPrev = undefined;
@@ -300,11 +322,11 @@ function renderScore(s) {
   $("skor").style.gridTemplateColumns = `repeat(${teams.length}, 1fr)`;
   $("skor").classList.toggle("banyak", teams.length >= 4);
   $("skor").innerHTML = teams.map((t) => {
-    const sorot = (["open", "judging"].includes(s.phase) && s.session === 1 && s.turnTeam === t.id) || (["answering", "judging"].includes(s.phase) && s.session === 3 && s.answeringTeam === t.id);
+    const sorot = (["open", "judging"].includes(s.phase) && s.session === 1 && s.turnTeam === t.id) || (["pilihAmplop", "amplopDibuka"].includes(s.phase) && s.chooser === t.id) || (["answering", "judging"].includes(s.phase) && s.session === 3 && s.answeringTeam === t.id);
     const redup = ["ready", "buzz", "answering"].includes(s.phase) && s.locked?.[t.id];
     const r = res[t.id];
     const delta = r && r.points ? `<span class="delta ${r.points > 0 ? "plus" : "minus"}">${r.points > 0 ? "+" : ""}${r.points}</span>` : "";
-    const tag = sorot ? `<span class="tag">${s.phase === "answering" ? "menjawab" : "giliran"}</span>` : redup ? `<span class="tag">terkunci</span>` : "";
+    const tag = sorot ? `<span class="tag">${s.phase === "answering" ? "menjawab" : s.phase === "pilihAmplop" ? "memilih" : "giliran"}</span>` : redup ? `<span class="tag">terkunci</span>` : "";
     const awal = shown[t.id] ?? (t.score || 0);
     return `<div class="tim ${sorot ? "sorot" : ""} ${redup ? "redup" : ""}" data-t="${t.id}" style="background:${t.color}">${tag}
       <span class="nm">${lead === t.id ? "👑 " : ""}<span class="rank">#${rank[t.id]}</span> ${esc(t.name)}</span>

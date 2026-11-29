@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129141537";
+import { firebaseConfig } from "./firebase-config.js?v=20261129144040";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -45,7 +45,7 @@ export const OPTIONS = ["A", "B", "C", "D"];
 export const DEFAULT_SETTINGS = {
   s1Correct: 100,          // sesi 1 benar
   s1Time: 30,              // detik
-  s1PerTeam: 5,            // jatah soal sesi 1 per kelompok (dihabiskan berurutan)
+  s1PerTeam: 5,            // sesi 1: jumlah soal di setiap amplop
   s2Points: "100,80,60,40",// sesi 2: benar ke-1, ke-2, ke-3, ke-4
   s2Time: 20,
   s3Correct: 100,          // sesi 3 benar
@@ -131,7 +131,7 @@ export function playSound(kind) {
 // Peserta & layar hanya boleh membaca bagian publik ruang lomba.
 export function watchPublicRoom(code, cb) {
   const room = {};
-  const parts = ["meta", "settings", "teams", "state", "current", "reveal", "status"];
+  const parts = ["meta", "settings", "teams", "state", "current", "reveal", "status", "amplop"];
   const loaded = new Set();
   const unsubs = parts.map((p) => onValue(ref(db, `rooms/${code}/${p}`), (s) => {
     room[p] = s.val();
@@ -186,3 +186,6 @@ export function teks(s) {
   t.replace(RE_RUN_ARAB, (m, i) => { out += esc(t.slice(last, i)) + `<span class="arab" dir="rtl">${esc(m)}</span>`; last = i + m.length; return m; });
   return out + esc(t.slice(last));
 }
+
+// Firebase bisa mengembalikan daftar sebagai array atau objek {0:..,1:..}; samakan jadi array.
+export function daftar(x) { return Array.isArray(x) ? x.filter((v) => v != null) : Object.keys(x || {}).sort((a, b) => a - b).map((k) => x[k]); }

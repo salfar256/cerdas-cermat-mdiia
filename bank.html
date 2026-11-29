@@ -7,7 +7,7 @@
   <title>Bank Soal · Cerdas Cermat MDIIA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261129141537">
+  <link rel="stylesheet" href="css/style.css?v=20261129144040">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -61,6 +61,8 @@
                   <option value="2">Sesi 2 · Adu Cepat</option>
                   <option value="3">Sesi 3 · Rebutan</option>
                 </select></div>
+              <div style="width:110px" id="amplopWrap"><label>Amplop <span class="muted small">(ops.)</span></label>
+                <input type="number" id="qAmplop" min="1" placeholder="otomatis"></div>
               <div class="grow"><label>Paket <span class="muted small">(opsional)</span></label>
                 <input type="text" id="qPaket" placeholder="mis. Babak Final" list="paketList"></div>
               <datalist id="paketList"></datalist>
@@ -90,7 +92,7 @@
 
         <div class="card">
           <h2>Impor dari Excel / CSV</h2>
-          <p class="small muted">Kolom: <b>sesi, tipe, paket, soal, a, b, c, d, kunci, media</b>. Kolom media boleh kosong. Baris pertama judul kolom. Sesi: 1/2/3. Tipe: <b>pg</b>, <b>isian</b>, atau <b>lisan</b>. Untuk pg, kunci A/B/C/D. Untuk isian/lisan, kolom a–d dikosongkan dan kunci diisi teks jawabannya. Soal lisan hanya untuk sesi 1 dan 3.</p>
+          <p class="small muted">Kolom: <b>sesi, tipe, paket, soal, a, b, c, d, kunci, media, amplop</b>. Kolom media & amplop boleh kosong (amplop hanya untuk sesi 1; jika kosong, soal dibagi otomatis ke amplop). Baris pertama judul kolom. Sesi: 1/2/3. Tipe: <b>pg</b>, <b>isian</b>, atau <b>lisan</b>. Untuk pg, kunci A/B/C/D. Untuk isian/lisan, kolom a–d dikosongkan dan kunci diisi teks jawabannya. Soal lisan hanya untuk sesi 1 dan 3.</p>
           <div class="row">
             <button class="btn garis kecil" id="tplXlsx">⬇ Template Excel</button>
             <button class="btn garis kecil" id="tplCsv">⬇ Template CSV</button>
@@ -108,6 +110,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/bank.js?v=20261129141537"></script>
+  <script type="module" src="js/bank.js?v=20261129144040"></script>
 </body>
 </html>

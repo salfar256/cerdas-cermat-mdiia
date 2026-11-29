@@ -356,3 +356,34 @@ input[dir="auto"], textarea[dir="auto"] { unicode-bidi: plaintext; }
 .layar-score.banyak .tim .sk { font-size: 2.3vw; }
 
 .putus-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 90; background: var(--merah); color: #fff; font-weight: 700; text-align: center; padding: .7rem 1rem; animation: kedip 1s ease-in-out infinite; }
+
+/* ================= Amplop sesi 1 ================= */
+.amplop-panel { border: 2px dashed var(--emas); border-radius: 12px; padding: .8rem; background: #fffdf5; }
+.amplop-grid-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5rem; margin-top: .4rem; }
+.amplop-mini { border: 2px solid var(--emas); background: var(--emas-muda); border-radius: 10px; padding: .45rem .3rem; font-weight: 800; font-size: 1.05rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
+.amplop-mini small { font-size: .7rem; font-weight: 600; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.amplop-mini:disabled { cursor: default; }
+.amplop-mini:not(:disabled):hover { filter: brightness(.95); }
+
+.undian { display: flex; justify-content: center; gap: 2vw; margin-top: 5vh; flex-wrap: wrap; }
+.undian-kartu { width: 17vw; padding: 3vh 1vw; border-radius: 1.5vw; font-size: 2.2vw; font-weight: 800; box-shadow: 0 1.5vh 4vh rgba(0,0,0,.3); animation: kartuBalik .8s cubic-bezier(.2,1.3,.4,1) both; }
+.undian-kartu span { display: block; font-size: 6vw; line-height: 1.1; }
+@keyframes kartuBalik { from { opacity: 0; transform: rotateY(90deg) scale(.6); } to { opacity: 1; transform: none; } }
+
+.judul-amplop { font-size: 3.4vw; }
+.emas-teks { color: var(--emas); }
+.amplop-grid { display: grid; gap: 2vw; margin: 5vh auto 0; max-width: 92vw; }
+.amplop { background: linear-gradient(160deg, #fff8e1, #f3d27a); color: #4a3500; border-radius: 1.5vw; padding: 2.5vh 1vw; box-shadow: 0 1.2vh 3vh rgba(0,0,0,.3); position: relative; transition: transform .4s; }
+.amplop-ikon { font-size: 4vw; line-height: 1; }
+.amplop-no { font-size: 5vw; font-weight: 900; line-height: 1.1; }
+.amplop-tim { font-size: 1.4vw; font-weight: 800; margin-top: .5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amplop.terambil { background: var(--warna); color: #fff; opacity: .55; }
+.amplop.baru { opacity: 1; animation: amplopBuka 1.2s cubic-bezier(.2,1.4,.4,1) both; box-shadow: 0 0 0 .5vw #fff, 0 0 6vh var(--warna); z-index: 2; }
+@keyframes amplopBuka { 0% { transform: scale(1) rotate(0); } 30% { transform: scale(1.35) rotate(-6deg); } 55% { transform: scale(1.25) rotate(5deg); } 100% { transform: scale(1.15); } }
+
+.hp-amplop { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; margin-top: 1rem; }
+.hp-amplop button { border: 2px solid var(--emas); background: linear-gradient(160deg, #fff8e1, #f3d27a); border-radius: 14px; padding: .9rem .3rem; font-size: 1.6rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; color: #4a3500; }
+.hp-amplop button b { font-size: 1.8rem; line-height: 1.1; }
+.hp-amplop button small { font-size: .7rem; font-weight: 700; }
+.hp-amplop button:disabled { opacity: .5; cursor: default; }
+.hp-amplop button:not(:disabled):active { transform: scale(.95); }
