@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129190252";
+import { firebaseConfig } from "./firebase-config.js?v=20261129192750";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -30,7 +30,7 @@ export {
 // GitHub Pages menyimpan cache halaman ±10 menit, sehingga sebagian HP bisa masih memakai versi lama
 // setelah pembaruan. Setiap halaman memeriksa versi.json; bila ada versi baru, halaman dimuat ulang
 // (peserta & layar otomatis saat tidak sedang ada soal, operator lewat tombol).
-export const APP_VERSI = "20261129190252";
+export const APP_VERSI = "20261129192750";
 export async function versiTerbaru() {
   try {
     const r = await fetch(new URL("../versi.json", import.meta.url).href + "?t=" + Date.now(), { cache: "no-store" });
@@ -76,9 +76,19 @@ export const FASE_AKTIF = ["countdown", "open", "ready", "buzz", "answering", "j
 // tidak memperhitungkan lama perjalanan sinyal, sehingga bisa meleset ratusan milidetik dan berbeda
 // antar-HP. Karena itu jam disinkronkan sendiri: beberapa kali minta waktu server, ambil pengukuran
 // dengan perjalanan sinyal tercepat (ralat ≤ setengah waktu bolak-balik), dan diulang berkala.
+//
+// PENGAMAN: (1) pengukuran dengan sinyal lambat (> 800 ms bolak-balik) dibuang; (2) hasil yang berbeda
+// lebih dari 1,5 detik dari perkiraan Firebase dianggap tidak wajar dan diabaikan; (3) jam TIDAK PERNAH
+// digeser saat soal sedang berjalan — perubahan ditahan sampai soal selesai, agar tombol buzzer tidak
+// sempat menyala lalu kembali "TUNGGU".
 let _offsetInfo = 0, _offsetSync = null, _rtt = null, _syncAt = 0, _syncJalan = false, _galat = null;
-onValue(ref(db, ".info/serverTimeOffset"), (s) => { _offsetInfo = s.val() || 0; });
-export const serverNow = () => Date.now() + (_offsetSync ?? _offsetInfo);
+let _offsetAktif = null, _sedangSoal = () => false;
+export function tahanJamSaat(fn) { _sedangSoal = fn; }
+function offsetTarget() { return _offsetSync ?? _offsetInfo; }
+function terapkanOffset() { if (_offsetAktif == null || !_sedangSoal()) _offsetAktif = offsetTarget(); }
+onValue(ref(db, ".info/serverTimeOffset"), (s) => { _offsetInfo = s.val() || 0; terapkanOffset(); });
+setInterval(terapkanOffset, 1000);
+export const serverNow = () => Date.now() + (_offsetAktif ?? offsetTarget());
 export const infoJam = () => ({ rtt: _rtt, tersinkron: _offsetSync != null, galat: _galat, selisih: _offsetSync != null ? Math.round(_offsetSync - _offsetInfo) : null });
 
 async function ambilWaktuServer(uid, token) {
@@ -120,19 +130,24 @@ export async function sinkronJam(n = 6) {
       }
       await new Promise((r) => setTimeout(r, 120));
     }
-    _galat = hasil.length ? null : galat;
-    if (hasil.length) {
-      const terbaik = hasil.reduce((a, b) => (b.rtt < a.rtt ? b : a));
-      // pakai hasil baru bila lebih akurat, atau bila hasil lama sudah lebih dari 1 menit
-      if (_rtt == null || terbaik.rtt <= _rtt * 1.5 || Date.now() - _syncAt > 60000) {
+    const layak = hasil.filter((h) => h.rtt <= 800);
+    _galat = layak.length ? null : hasil.length ? "sinyal terlalu lambat" : galat;
+    if (layak.length) {
+      const terbaik = layak.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+      if (Math.abs(terbaik.offset - _offsetInfo) > 1500) {
+        _galat = "hasil ukur jam tidak wajar, memakai jam bawaan";   // jangan dipakai
+      } else if (_rtt == null || terbaik.rtt <= _rtt * 1.5 || Date.now() - _syncAt > 300000) {
+        // pakai hasil baru bila lebih akurat (atau hasil lama sudah > 5 menit)
         _offsetSync = terbaik.offset; _rtt = Math.round(terbaik.rtt); _syncAt = Date.now();
+        terapkanOffset();
       }
+      if (_rtt == null) _rtt = Math.round(terbaik.rtt);
     }
   } catch (e) { /* tetap memakai perkiraan bawaan Firebase */ }
   finally { _syncJalan = false; }
 }
 onAuthStateChanged(auth, (u) => { if (u) sinkronJam(); });
-setInterval(() => { if (!document.hidden) sinkronJam(4); }, 45000);
+setInterval(() => { if (!document.hidden && !_sedangSoal()) sinkronJam(4); }, 45000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) sinkronJam(4); });
 onValue(ref(db, ".info/connected"), (s) => { if (s.val() === true) setTimeout(() => sinkronJam(4), 500); });
 

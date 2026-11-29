@@ -1,9 +1,9 @@
 import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
-  settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, APP_VERSI, pantauVersi, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129190252";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129190252";
+  settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, APP_VERSI, pantauVersi, tahanJamSaat, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
+} from "./common.js?v=20261129192750";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129192750";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -971,3 +971,4 @@ function renderLog() {
 }
 
 pantauVersi(() => false, false);   // operator: cukup tampilkan tombol muat ulang
+tahanJamSaat(() => ["countdown", "open", "ready", "buzz", "answering"].includes(room?.state?.phase));

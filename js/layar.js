@@ -1,7 +1,7 @@
 import {
   daftar, ensureAnon, watchPublicRoom, pesanGagal, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft, tanpaBatas,
-  isPaused, efektif, serverNow, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf, pantauVersi, FASE_AKTIF
-} from "./common.js?v=20261129190252";
+  isPaused, efektif, serverNow, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf, pantauVersi, FASE_AKTIF, tahanJamSaat
+} from "./common.js?v=20261129192750";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
@@ -430,3 +430,4 @@ function jadwalkanBuka(s) {
 }
 
 pantauVersi(() => !room?.state || !FASE_AKTIF.includes(room.state.phase));
+tahanJamSaat(() => ["countdown", "open", "ready", "buzz", "answering"].includes(room?.state?.phase));

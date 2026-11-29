@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
-  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam, APP_VERSI, pantauVersi, FASE_AKTIF
-} from "./common.js?v=20261129190252";
+  SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam, APP_VERSI, pantauVersi, FASE_AKTIF, tahanJamSaat
+} from "./common.js?v=20261129192750";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -239,6 +239,7 @@ function render() {
     if (!sudah && tampilLokal[qid] == null) tampilLokal[qid] = performance.now();   // stopwatch kecepatan menjawab mulai
     h = soalBox + (sudah ? (sudah === "(lisan)" ? msg("✋", "Urutan Anda tercatat", "Ucapkan jawaban saat dipanggil juri") : msg("📨", `Jawaban terkirim: ${teks(sudah)}`, "Menunggu kelompok lain...")) : opsi(true));
   } else if (s.phase === "ready") {
+    if (!buzzResult[bkey]) delete bukaLokal[bkey];   // stopwatch reaksi baru mulai saat tombol benar-benar menyala
     h = soalBox + opsi(false, true) + `<button class="buzz-btn" disabled>TUNGGU</button>` +
       (s.locked?.[me] ? msg("🔒", "Kelompok Anda sudah menjawab salah") : `<div class="center muted">Buzzer segera dibuka...</div>`);
   } else if (s.phase === "buzz") {
@@ -412,3 +413,4 @@ function jadwalkanBuka(s) {
 
 // muat ulang otomatis ke versi terbaru, hanya saat tidak sedang ada soal/buzzer
 pantauVersi(() => !room?.state || !FASE_AKTIF.includes(room.state.phase));
+tahanJamSaat(() => ["countdown", "open", "ready", "buzz", "answering"].includes(room?.state?.phase));
