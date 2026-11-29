@@ -1,9 +1,9 @@
 import {
-  auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut,
+  auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261128203410";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261128203410";
+} from "./common.js?v=20261129140616";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129140616";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -95,6 +95,7 @@ function openRoom(c) {
   $("salinPeserta").onclick = () => { navigator.clipboard.writeText(`${base}peserta.html?r=${c}`); toast("Link peserta disalin"); };
   let first = true;
   if (unsubRoom) unsubRoom();
+  daftarOperator(c);
   unsubRoom = onValue(ref(db, `rooms/${c}`), (s) => {
     room = s.val();
     if (!room) { toast("Ruang tidak ditemukan"); localStorage.removeItem("cc_op_room"); showLobi(); return; }
@@ -107,6 +108,24 @@ function openRoom(c) {
 }
 
 const R = () => ref(db, `rooms/${code}`);
+
+// ---------- Tanda halaman operator aktif (untuk peringatan operator ganda) ----------
+const opId = "op" + Math.random().toString(36).slice(2, 10);
+let opSub = null;
+function daftarOperator(c) {
+  if (opSub) opSub();
+  opSub = onValue(ref(db, ".info/connected"), (s) => {
+    if (s.val() !== true) return;
+    const r = ref(db, `rooms/${c}/operatorAktif/${opId}`);
+    onDisconnect(r).remove();
+    set(r, { sejak: serverTimestamp(), perangkat: navigator.userAgent.slice(0, 80) }).catch(() => {});
+  });
+  window.addEventListener("pagehide", () => remove(ref(db, `rooms/${c}/operatorAktif/${opId}`)));
+}
+function bannerOperatorGanda() {
+  const n = Object.keys(room?.operatorAktif || {}).length;
+  return n > 1 ? `<div class="peringatan-op" style="background:#7a5a00">⚠️ Halaman operator sedang terbuka di ${n} tempat (perangkat/tab). Penilaian tetap aman (tidak dobel), tetapi sebaiknya tutup yang tidak dipakai.</div>` : "";
+}
 const S = () => (room && room.state) || {};
 const keyOf = (qid) => room?.private?.[qid] || bank[qid]?.kunci;
 
@@ -324,7 +343,7 @@ $("btnJuara").onclick = () => update(R(), { "state/phase": "final", "state/msg":
 
 $("btnResetSkor").onclick = async () => {
   if (!confirm("Reset lomba? Semua skor jadi 0, tanda soal terpakai dihapus, dan catatan dikosongkan.")) return;
-  const upd = { used: null, answers: null, buzz: null, log: null, current: null, reveal: null, "meta/count": null, "meta/s1count": null, judge: null, state: { session: 1, phase: "idle", msg: "" } };
+  const upd = { used: null, answers: null, buzz: null, log: null, proses: null, current: null, reveal: null, "meta/count": null, "meta/s1count": null, judge: null, state: { session: 1, phase: "idle", msg: "" } };
   teamList(room).forEach((t) => { upd[`teams/${t.id}/score`] = 0; upd[`teams/${t.id}/per`] = null; if (room.status?.[t.id]) upd[`status/${t.id}/pelanggaran`] = 0; });
   await update(R(), upd);
 };
@@ -354,10 +373,19 @@ $("tim").onclick = async (e) => {
 const GRACE_ANSWER = 1600; // ms, sedikit di atas batas aturan database (1500)
 const GRACE_BUZZ = 700;
 
+// Setiap penilaian harus mengklaim kunci di database lebih dulu (transaksi atomik).
+// Jika halaman operator terbuka di dua perangkat, hanya satu yang berhasil -> poin tidak dobel.
+async function klaim(key) {
+  const aman = key.replace(/[.#$\[\]\/]/g, "_");
+  const r = await runTransaction(ref(db, `rooms/${code}/proses/${aman}`), (cur) => (cur ? undefined : Date.now()), { applyLocally: false });
+  return r.committed;
+}
 function act(key, fn) {
   if (busy.has(key)) return;
   busy.add(key);
-  Promise.resolve().then(fn).catch((e) => { console.error(e); toast("Gagal memproses: " + e.message); busy.delete(key); });
+  klaim(key)
+    .then((ok) => (ok ? fn() : null))
+    .catch((e) => { console.error(e); toast("Gagal memproses: " + e.message); busy.delete(key); });
 }
 
 function engine() {
@@ -701,21 +729,22 @@ let prevAway = null;
 function cekPeringatan() {
   const teams = teamList(room);
   const pergi = teams.filter((t) => t.uid && room.status?.[t.id]?.away);
-  $("peringatan").innerHTML = pergi.length
-    ? `<div class="peringatan-op">🚨 ${pergi.map((t) => esc(t.name)).join(", ")} sedang meninggalkan halaman lomba (pindah tab / aplikasi lain)!</div>` : "";
+  $("peringatan").innerHTML = bannerOperatorGanda() + (pergi.length
+    ? `<div class="peringatan-op">🚨 ${pergi.map((t) => esc(t.name)).join(", ")} sedang meninggalkan halaman lomba (pindah tab / aplikasi lain)!</div>` : "");
   const now = new Set(pergi.map((t) => t.id));
   if (prevAway === null) { prevAway = now; return; }        // muat pertama: jangan bunyikan peringatan lama
   const baru = [...now].filter((id) => !prevAway.has(id));
   prevAway = now;
   if (!baru.length) return;
-  const upd = {};
   baru.forEach((id) => {
     const t = room.teams[id], n = room.status[id].pelanggaran || 1;
     toast(`🚨 ${t.name} meninggalkan halaman lomba (${n}×)`, 5000);
-    logEntry(upd, `🚨 ${t.name} keluar halaman lomba (pelanggaran ke-${n})`);
+    klaim(`pergi|${id}|${n}|${room.status[id].awayAt || ""}`).then((ok) => {
+      if (!ok) return;
+      const upd = {}; logEntry(upd, `🚨 ${t.name} keluar halaman lomba (pelanggaran ke-${n})`); update(R(), upd);
+    }).catch(() => {});
   });
   if ($("suaraOp").checked) playSound("salah");
-  update(R(), upd);
 }
 
 function renderLog() {

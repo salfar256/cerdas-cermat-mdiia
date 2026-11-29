@@ -1,7 +1,7 @@
 import {
   db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom,
   SESI_NAMA, OPTIONS, isPaused, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261128203410";
+} from "./common.js?v=20261129140616";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;

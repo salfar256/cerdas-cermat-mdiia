@@ -340,3 +340,17 @@ input[dir="auto"], textarea[dir="auto"] { unicode-bidi: plaintext; }
 .soal-preview .opsi div { display: flex; gap: .4rem; align-items: center; }
 .soal-preview .opsi .arab-penuh, .kunci-box .arab-penuh { flex: 1; font-size: 1.35em; line-height: 1.6; }
 .kunci-box b { display: inline-flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+
+/* hasil adu cepat: muat untuk 3-4 kelompok */
+.layar-kunci.ringkas { margin-top: 1.6vh; padding: 1.2vh 1.5vw; font-size: min(2vw, 3.4vh); }
+.layar-main.padat .hasil-tabel { margin-top: 1.4vh; padding: 1vh 1.5vw; }
+.layar-main.padat .hasil-tabel td, .layar-main.padat .hasil-tabel th { padding: .55vh .8vw; font-size: min(1.5vw, 2.6vh); }
+.layar-main.padat .hasil-tabel th { font-size: min(1vw, 1.8vh); }
+
+/* papan skor: nama tidak terpotong dua baris, +poin melayang di atas kartu */
+.layar-score .tim { gap: 1vw; }
+.layar-score .tim .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.layar-score .tim .sk { white-space: nowrap; flex: none; }
+.layar-score .tim .delta { position: absolute; top: -2.2vh; left: 1vw; font-size: 1.3vw; padding: .3vh .7vw; margin: 0; box-shadow: 0 .5vh 1.5vh rgba(0,0,0,.3); }
+.layar-score.banyak .tim .nm { font-size: 1.35vw; }
+.layar-score.banyak .tim .sk { font-size: 2.3vw; }

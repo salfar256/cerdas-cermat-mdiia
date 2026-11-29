@@ -1,7 +1,7 @@
 import {
   ensureAnon, watchPublicRoom, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, secondsLeft,
   isPaused, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
-} from "./common.js?v=20261128203410";
+} from "./common.js?v=20261129140616";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
@@ -271,7 +271,9 @@ function renderMain(s, c, st) {
     <div class="layar-soal muncul ${gambar ? "punya-gambar" : ""}" style="${banner ? "margin-top:2vh" : ""}"><span class="nomor">Soal no. ${c.number}</span>
       <div class="teks-soal">${teks(c.soal)}${audio ? `<div class="ind-audio ${audioBerbunyi ? "bunyi" : ""}" id="indAudio">${audioBerbunyi ? "🔊 Audio soal diputar..." : "🔊 Audio soal"}</div>` : ""}</div>
       ${gambar ? `<img class="gambar-soal" src="${esc(mediaUrl(c.media))}" alt="">` : ""}</div>
-    ${["isian", "lisan"].includes(c.tipe) || (!c.a && !c.b && !c.c && !c.d)
+    ${hasil
+      ? `<div class="layar-kunci ringkas muncul">✔ Jawaban: ${["isian", "lisan"].includes(c.tipe) || !c.a ? teks(key) : `${key}. ${teks(c[String(key).toLowerCase()] || "")}`}</div>`
+      : ["isian", "lisan"].includes(c.tipe) || (!c.a && !c.b && !c.c && !c.d)
       ? (key ? `<div class="layar-kunci muncul">✔ Jawaban: ${teks(key)}</div>` : s.phase === "judging" ? `<div class="layar-tunggu">⚖️ Juri sedang menilai...</div>` : `<div class="layar-tunggu">${c.tipe === "lisan" ? "🗣️ Jawab secara lisan" : "✍️ Soal isian singkat"}</div>`)
       : `<div class="layar-opsi">${OPTIONS.map((o, i) => `<div class="${key ? (o === key ? "benar" : "redup") : "opsi-masuk"}" style="animation-delay:${0.15 + i * 0.12}s"><b>${o}</b><span class="isi-opsi">${teks(c[o.toLowerCase()])}</span></div>`).join("")}</div>`}
     ${hasil}`;
@@ -294,6 +296,7 @@ function renderScore(s) {
   const rank = Object.fromEntries(sortedTeams(room).map((t, i) => [t.id, i + 1]));
   const lead = leaderOf();
   $("skor").style.gridTemplateColumns = `repeat(${teams.length}, 1fr)`;
+  $("skor").classList.toggle("banyak", teams.length >= 4);
   $("skor").innerHTML = teams.map((t) => {
     const sorot = (["open", "judging"].includes(s.phase) && s.session === 1 && s.turnTeam === t.id) || (["answering", "judging"].includes(s.phase) && s.session === 3 && s.answeringTeam === t.id);
     const redup = ["ready", "buzz", "answering"].includes(s.phase) && s.locked?.[t.id];

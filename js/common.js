@@ -1,12 +1,12 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getDatabase, ref, onValue, get, set, update, remove, push,
-  serverTimestamp, increment, onDisconnect
+  serverTimestamp, increment, onDisconnect, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261128203410";
+import { firebaseConfig } from "./firebase-config.js?v=20261129140616";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -22,7 +22,7 @@ export const app = initializeApp(firebaseConfig);
 export const db = getDatabase(app);
 export const auth = getAuth(app);
 export {
-  ref, onValue, get, set, update, remove, push, serverTimestamp, increment, onDisconnect,
+  ref, onValue, get, set, update, remove, push, serverTimestamp, increment, onDisconnect, runTransaction,
   signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 };
 
