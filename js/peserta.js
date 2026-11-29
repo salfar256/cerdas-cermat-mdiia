@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129155832";
+} from "./common.js?v=20261129161056";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -255,7 +255,7 @@ $("body").addEventListener("submit", async (e) => {
     await set(ref(db, `rooms/${code}/answers/${qid}/${me}`), { text, ts: serverTimestamp() });
     myAns[qid] = text; navigator.vibrate?.(60);
   } catch (ex) {
-    alert("Jawaban tidak diterima (waktu habis atau bukan giliran).");
+    alert("Jawaban tidak diterima (waktu habis, waktu sedang dijeda, atau bukan giliran).");
   }
   renderSig = ""; render();
 });
@@ -286,7 +286,7 @@ $("body").addEventListener("click", async (e) => {
       await set(ref(db, `rooms/${code}/answers/${qid}/${me}`), { choice, ts: serverTimestamp() });
       myAns[qid] = choice; navigator.vibrate?.(60);
     } catch (ex) {
-      alert("Jawaban tidak diterima (waktu habis atau bukan giliran).");
+      alert("Jawaban tidak diterima (waktu habis, waktu sedang dijeda, atau bukan giliran).");
     }
     renderSig = ""; render();
   }
