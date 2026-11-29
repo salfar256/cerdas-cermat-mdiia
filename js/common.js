@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129201141";
+import { firebaseConfig } from "./firebase-config.js?v=20261129204133";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -30,7 +30,7 @@ export {
 // GitHub Pages menyimpan cache halaman ±10 menit, sehingga sebagian HP bisa masih memakai versi lama
 // setelah pembaruan. Setiap halaman memeriksa versi.json; bila ada versi baru, halaman dimuat ulang
 // (peserta & layar otomatis saat tidak sedang ada soal, operator lewat tombol).
-export const APP_VERSI = "20261129201141";
+export const APP_VERSI = "20261129204133";
 export async function versiTerbaru() {
   try {
     const r = await fetch(new URL("../versi.json", import.meta.url).href + "?t=" + Date.now(), { cache: "no-store" });

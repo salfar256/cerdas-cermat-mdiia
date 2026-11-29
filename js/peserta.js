@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam, APP_VERSI, pantauVersi, FASE_AKTIF, tahanJamSaat
-} from "./common.js?v=20261129201141";
+} from "./common.js?v=20261129204133";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -13,6 +13,9 @@ const bukaLokal = {};       // `${qid}|${buzzKey}` -> performance.now() saat tom
 const reaksiSaya = {};      // `${qid}|${buzzKey}` -> waktu reaksi (ms)
 const jedaLokal = {};       // kunci stopwatch -> total ms selama waktu dijeda (tidak dihitung)
 let _tickTerakhir = performance.now();
+// Semua catatan lokal (jawaban, tekanan buzzer, stopwatch) memakai kunci PENAYANGAN soal (runId), bukan id soal:
+// setelah "Reset lomba" soal yang sama bisa tampil lagi dan tidak boleh mewarisi catatan lama.
+const kunciTayang = (s) => (s && (s.runId || s.qid)) || "";
 const tampilLokal = {};     // qid -> performance.now() saat soal & pilihan jawaban tampil di HP ini (sesi 2)
 const fmtDtk = (ms) => (ms / 1000).toFixed(2).replace(".", ",") + " dtk";
 let renderSig = "";
@@ -152,13 +155,13 @@ function kembali() {
 $("tutupPergi").onclick = () => $("modalPergi").classList.add("hidden");
 
 function subAnswer() {
-  const qid = room.state?.qid;
-  if (qid === ansQid) return;
+  const qid = room.state?.qid, tk = kunciTayang(room.state);
+  if (tk === ansQid) return;
   if (ansSub) ansSub();
-  ansQid = qid; ansSub = null;
+  ansQid = tk; ansSub = null;
   if (!qid) return;
   ansSub = onValue(ref(db, `rooms/${code}/answers/${qid}/${me}`), (s) => {
-    if (s.exists()) { const v = s.val(); myAns[qid] = v.choice ?? v.text; render(); }
+    if (s.exists()) { const v = s.val(); myAns[tk] = v.choice ?? v.text; render(); }
   }, () => {});
 }
 
@@ -176,9 +179,9 @@ function render() {
   $("hSesi").textContent = `${SESI_NAMA[s.session || 1]} · peringkat ${pos}`;
   $("hSkor").textContent = fmtScore(t.score);
 
-  const qid = s.qid;
-  const sudah = qid && myAns[qid];
-  const bkey = `${qid}|${s.buzzKey}`;
+  const qid = s.qid, tk = kunciTayang(s);
+  const sudah = qid && myAns[tk];
+  const bkey = `${tk}|${s.buzzKey}`;
   const sig = JSON.stringify([room.amplop?.list, room.amplop?.urutan, s.chooser, isPaused(s), s.phase, s.session, qid, c?.qid, s.phase === "buzz" ? "" : s.msg, s.turnTeam, s.answeringTeam, s.buzzKey, s.locked?.[me], sudah, buzzResult[bkey], s.reaksi, room.reveal?.key, ranks.map((x) => x.score)]);
   if (sig === renderSig) return;
   renderSig = sig;
@@ -236,7 +239,7 @@ function render() {
     else if (s.turnTeam === me) h = sudah ? soalBox + msg("📨", `Jawaban terkirim: ${teks(sudah)}`, "Menunggu hasil...") : soalBox + opsi(true);
     else h = msg("👀", `Giliran ${nm(s.turnTeam)}`, isian ? "Simak jawaban kelompok yang mendapat giliran" : "Pilihan jawaban hanya bisa dipilih kelompok yang mendapat giliran") + soalBox + opsi(false);
   } else if (s.phase === "open" && s.session === 2) {
-    if (!sudah && tampilLokal[qid] == null) tampilLokal[qid] = performance.now();   // stopwatch kecepatan menjawab mulai
+    if (!sudah && tampilLokal[tk] == null) tampilLokal[tk] = performance.now();   // stopwatch kecepatan menjawab mulai
     h = soalBox + (sudah ? (sudah === "(lisan)" ? msg("✋", "Urutan Anda tercatat", "Ucapkan jawaban saat dipanggil juri") : msg("📨", `Jawaban terkirim: ${teks(sudah)}`, "Menunggu kelompok lain...")) : opsi(true));
   } else if (s.phase === "ready") {
     if (!buzzResult[bkey]) delete bukaLokal[bkey];   // stopwatch reaksi baru mulai saat tombol benar-benar menyala
@@ -287,7 +290,8 @@ function render() {
 async function kirimJawaban(qid, isi) {
   const st0 = room.state || {};
   const data = { ...isi, ts: serverTimestamp() };
-  if (st0.session === 2 && tampilLokal[qid] != null) data.waktu = Math.max(0, Math.round(performance.now() - tampilLokal[qid] - (jedaLokal[qid] || 0)));
+  const tk = kunciTayang(st0);
+  if (st0.session === 2 && tampilLokal[tk] != null) data.waktu = Math.max(0, Math.round(performance.now() - tampilLokal[tk] - (jedaLokal[tk] || 0)));
   const mulai = Date.now();
   while (true) {
     try { await set(ref(db, `rooms/${code}/answers/${qid}/${me}`), data); return true; }
@@ -306,7 +310,8 @@ $("body").addEventListener("submit", async (e) => {
   if (!text) { $("isianTxt").focus(); return; }
   const qid = room.state?.qid;
   e.target.querySelectorAll("input,button").forEach((x) => x.disabled = true);
-  if (await kirimJawaban(qid, { text })) { myAns[qid] = text; navigator.vibrate?.(60); }
+  const tk = kunciTayang(room.state);
+  if (await kirimJawaban(qid, { text })) { myAns[tk] = text; navigator.vibrate?.(60); }
   else alert("Jawaban tidak diterima (waktu habis, waktu sedang dijeda, atau bukan giliran).");
   renderSig = ""; render();
 });
@@ -323,7 +328,7 @@ $("body").addEventListener("click", async (e) => {
   }
   if (btn.id === "jawabLisan") {
     btn.disabled = true;
-    if (await kirimJawaban(s.qid, { text: "(lisan)" })) { myAns[s.qid] = "(lisan)"; navigator.vibrate?.([80, 40, 80]); }
+    if (await kirimJawaban(s.qid, { text: "(lisan)" })) { myAns[kunciTayang(s)] = "(lisan)"; navigator.vibrate?.([80, 40, 80]); }
     else alert("Tidak tercatat (waktu habis).");
     renderSig = ""; render(); return;
   }
@@ -331,7 +336,7 @@ $("body").addEventListener("click", async (e) => {
     const choice = btn.dataset.o, qid = s.qid;
     document.querySelectorAll(".hp-opsi button").forEach((b) => b.disabled = true);
     btn.classList.add("dipilih");
-    if (await kirimJawaban(qid, { choice })) { myAns[qid] = choice; navigator.vibrate?.(60); }
+    if (await kirimJawaban(qid, { choice })) { myAns[kunciTayang(s)] = choice; navigator.vibrate?.(60); }
     else alert("Jawaban tidak diterima (waktu habis, waktu sedang dijeda, atau bukan giliran).");
     renderSig = ""; render();
   }
@@ -347,7 +352,7 @@ $("body").addEventListener("pointerdown", (e) => {
 async function tekanBuzz(btn) {
   const s = efektif(room.state || {}, settingsOf(room));
   if (s.phase !== "buzz" || s.locked?.[me]) return;
-  const kunci = `${s.qid}|${s.buzzKey}`;
+  const kunci = `${kunciTayang(s)}|${s.buzzKey}`;
   if (buzzResult[kunci] === "mengirim" || buzzResult[kunci] === "tercatat") return;
   const key = kunci, mulai = Date.now();
   // waktu reaksi diukur SEKALI saat jari menekan; dikirim ulang pun angkanya tetap sama
@@ -363,7 +368,7 @@ async function tekanBuzz(btn) {
     } catch (ex) {
       // ditolak bisa karena jam HP sedikit lebih cepat dari server: kirim ulang sebentar
       const st = room.state || {};
-      if (st.qid !== s.qid || st.buzzKey !== s.buzzKey || st.phase === "answering" || Date.now() - mulai > 3000) break;
+      if (st.qid !== s.qid || st.runId !== s.runId || st.buzzKey !== s.buzzKey || st.phase === "answering" || Date.now() - mulai > 3000) break;
       await new Promise((r) => setTimeout(r, 150));
     }
   }
@@ -378,8 +383,9 @@ function tick() {
   const s = efektif(room.state, settingsOf(room));
   const kini = performance.now(), dt = kini - _tickTerakhir; _tickTerakhir = kini;
   if (isPaused(s) && s.qid) {   // stopwatch berhenti selama waktu dijeda
-    if (s.phase === "open") jedaLokal[s.qid] = (jedaLokal[s.qid] || 0) + dt;
-    if (s.phase === "buzz") { const k = `${s.qid}|${s.buzzKey}`; jedaLokal[k] = (jedaLokal[k] || 0) + dt; }
+    const tk = kunciTayang(s);
+    if (s.phase === "open") jedaLokal[tk] = (jedaLokal[tk] || 0) + dt;
+    if (s.phase === "buzz") { const k = `${tk}|${s.buzzKey}`; jedaLokal[k] = (jedaLokal[k] || 0) + dt; }
   }
   if (me && s.phase !== faseTampil) { renderSig = ""; render(); }   // buka soal/buzzer tepat waktu
   const aktif = ["open", "ready", "buzz", "answering"].includes(s.phase);

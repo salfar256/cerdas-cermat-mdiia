@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, APP_VERSI, pantauVersi, tahanJamSaat, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129201141";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129201141";
+} from "./common.js?v=20261129204133";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129204133";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -670,7 +670,7 @@ function tekananBuzz(s) {
 function pemenangBuzz(s, tekan, now) {
   const berhak = teamList(room).filter((t) => t.uid && !s.locked?.[t.id]);
   const semua = berhak.length > 0 && berhak.every((t) => tekan.some((x) => x.t === t.id));
-  const k = `${s.qid}|${s.buzzKey}`;
+  const k = `${s.runId}|${s.qid}|${s.buzzKey}`;
   if (pertamaTerlihat[k] == null) pertamaTerlihat[k] = performance.now();
   const lewat = performance.now() - pertamaTerlihat[k];
   // Tekanan dari HP yang jamnya kecepatan bisa tiba sebelum buzzer resmi dibuka (cap waktu server < jadwal buka):
