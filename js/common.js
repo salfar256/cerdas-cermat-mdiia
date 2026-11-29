@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261129144040";
+import { firebaseConfig } from "./firebase-config.js?v=20261129150046";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -129,16 +129,31 @@ export function playSound(kind) {
 }
 
 // Peserta & layar hanya boleh membaca bagian publik ruang lomba.
+// Bagian opsional (status, amplop) yang ditolak aturan lama tidak menggagalkan masuk ruang.
 export function watchPublicRoom(code, cb) {
   const room = {};
-  const parts = ["meta", "settings", "teams", "state", "current", "reveal", "status", "amplop"];
+  const wajib = ["meta", "settings", "teams", "state", "current", "reveal"];
+  const opsional = ["status", "amplop"];
   const loaded = new Set();
-  const unsubs = parts.map((p) => onValue(ref(db, `rooms/${code}/${p}`), (s) => {
-    room[p] = s.val();
-    loaded.add(p);
-    if (loaded.size === parts.length) cb(room);
-  }, (err) => cb(null, err)));
+  const total = wajib.length + opsional.length;
+  const cek = () => { if (loaded.size === total) cb(room); };
+  const unsubs = [...wajib, ...opsional].map((p) => onValue(ref(db, `rooms/${code}/${p}`), (s) => {
+    room[p] = s.val(); loaded.add(p); cek();
+  }, (err) => {
+    if (opsional.includes(p)) {
+      console.warn(`Bagian "${p}" ditolak aturan database. Publish ulang database.rules.json.`, err);
+      room[p] = null; room._aturanLama = true; loaded.add(p); cek();
+    } else cb(null, err);
+  }));
   return () => unsubs.forEach((u) => u());
+}
+
+// Pesan error yang jelas untuk peserta & layar
+export function pesanGagal(err) {
+  const c = String(err?.code || err?.message || err || "");
+  if (/permission|PERMISSION_DENIED/i.test(c)) return "Akses ditolak oleh aturan database. Minta operator mem-Publish ulang Rules (database.rules.json) di Firebase.";
+  if (/network|offline|unavailable/i.test(c)) return "Tidak ada koneksi internet. Periksa WiFi/data lalu coba lagi.";
+  return "Gagal terhubung: " + c;
 }
 
 export function fmtScore(n) {

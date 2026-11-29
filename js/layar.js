@@ -1,7 +1,7 @@
 import {
-  daftar, ensureAnon, watchPublicRoom, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft,
+  daftar, ensureAnon, watchPublicRoom, pesanGagal, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft,
   isPaused, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
-} from "./common.js?v=20261129144040";
+} from "./common.js?v=20261129150046";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
@@ -18,7 +18,7 @@ $("formKode").onsubmit = async (e) => {
   try { await ensureAnon(); } catch (ex) { $("err").textContent = "Gagal terhubung: " + (ex.code || ex.message); return; }
   if (unwatch) unwatch();
   unwatch = watchPublicRoom(c, (r, err) => {
-    if (err || !r || !r.meta) { $("err").textContent = "Ruang tidak ditemukan."; $("overlay").classList.remove("hidden"); return; }
+    if (err || !r || !r.meta) { $("err").textContent = err ? pesanGagal(err) : "Ruang tidak ditemukan."; $("overlay").classList.remove("hidden"); return; }
     localStorage.setItem("cc_layar_kode", c);
     $("overlay").classList.add("hidden");
     $("kodeTampil").textContent = c;

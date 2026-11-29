@@ -1,7 +1,7 @@
 import {
-  daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom,
+  daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129144040";
+} from "./common.js?v=20261129150046";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -27,7 +27,7 @@ async function join(c) {
   if (unwatch) unwatch();
   unwatch = watchPublicRoom(c, (r, err) => {
     if (err || !r || !r.meta) {
-      $("errKode").textContent = "Ruang tidak ditemukan. Periksa kode."; show("vMasuk"); if (unwatch) unwatch(); return;
+      $("errKode").textContent = err ? pesanGagal(err) : "Ruang tidak ditemukan. Periksa kode."; show("vMasuk"); if (unwatch) unwatch(); return;
     }
     localStorage.setItem("cc_kode", c);
     room = r;
@@ -231,6 +231,7 @@ function render() {
     h = hasil + `<div class="center"><span class="pill">Kunci: ${isian ? teks(key) : `${key} · ${teks(c[String(key).toLowerCase()] || "")}`}</span></div>`;
   }
   const ketik = $("isianTxt")?.value || "";
+  if (room._aturanLama) h = `<div class="jeda-banner" style="background:#fde2e4;color:var(--merah)">⚠️ Aturan database belum diperbarui. Minta operator mem-Publish ulang Rules di Firebase.</div>` + h;
   if (isPaused(s)) h = `<div class="jeda-banner">⏸ Waktu dijeda oleh juri</div><div class="dijeda">${h}</div>`;
   $("body").innerHTML = h;
   if ($("isianTxt")) { $("isianTxt").value = ketik; }
