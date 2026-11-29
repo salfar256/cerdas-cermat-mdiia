@@ -1,13 +1,14 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129152543";
+} from "./common.js?v=20261129154001";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
 let myAns = {};            // qid -> pilihan yang sudah terkirim
 let ansSub = null, ansQid = null;
-let buzzResult = {};       // `${qid}|${buzzKey}` -> 'menang' | 'kalah'
+let buzzResult = {};       // `${qid}|${buzzKey}` -> 'menang' | 'kalah' | 'gagal'
+let gagalBuzz = 0;          // berapa kali berturut-turut tekanan ditolak tanpa ada pemenang
 let renderSig = "";
 
 const show = (v) => ["vMasuk", "vTim", "vSiap", "vMain"].forEach((id) => $(id).classList.toggle("hidden", id !== v));
@@ -212,9 +213,10 @@ function render() {
       (s.locked?.[me] ? msg("🔒", "Kelompok Anda sudah menjawab salah") : `<div class="center muted">Buzzer segera dibuka...</div>`);
   } else if (s.phase === "buzz") {
     const lk = s.locked?.[me];
-    const kalah = buzzResult[bkey] === "kalah";
+    const kalah = buzzResult[bkey] === "kalah", gagal = buzzResult[bkey] === "gagal";
     h = soalBox + opsi(false, true) + `<button class="buzz-btn" id="buzz" ${lk || kalah ? "disabled" : ""}>ANGKAT<br>TANGAN</button>` +
-      (lk ? msg("🔒", "Kelompok Anda sudah menjawab salah") : kalah ? `<div class="center muted">Kalah cepat...</div>` : "");
+      (lk ? msg("🔒", "Kelompok Anda sudah menjawab salah") : kalah ? `<div class="center muted">Kalah cepat...</div>`
+        : gagal ? `<div class="center" style="color:var(--merah);font-weight:700">Tekanan belum tercatat — tekan lagi!${gagalBuzz >= 2 ? `<div class="small" style="font-weight:500">Jika terus terjadi: minta operator Publish ulang Rules database, dan periksa koneksi.</div>` : ""}</div>` : "");
   } else if (s.phase === "answering") {
     if (s.answeringTeam === me && lisan) h = msg("🙋", "Anda tercepat!", "Ucapkan jawaban Anda kepada juri sekarang") + soalBox;
     else if (s.answeringTeam === me) h = msg("🙋", isian ? "Anda tercepat! Jawab:" : "Anda tercepat! Pilih jawaban:", isian ? "Ketik jawaban, atau jawab lisan kepada juri" : "") + soalBox + (sudah ? msg("📨", `Jawaban terkirim: ${teks(sudah)}`) : opsi(true));
@@ -287,14 +289,29 @@ $("body").addEventListener("click", async (e) => {
     renderSig = ""; render();
   }
   if (btn.id === "buzz") {
-    const key = `${s.qid}|${s.buzzKey}`;
-    btn.disabled = true;
-    try {
-      await set(ref(db, `rooms/${code}/buzz/${s.qid}/${s.buzzKey}`), { team: me, ts: serverTimestamp() });
-      buzzResult[key] = "menang"; navigator.vibrate?.([80, 40, 80]);
-    } catch (ex) {
-      buzzResult[key] = "kalah";
+    const key = `${s.qid}|${s.buzzKey}`, mulai = Date.now();
+    btn.disabled = true; btn.innerHTML = "…";
+    // Penolakan server belum tentu kalah (mis. jam HP sedikit lebih cepat dari server):
+    // kirim ulang selama belum ada kelompok lain yang menang.
+    const ditolakKarenaKalah = () => {
+      const st = room.state || {};
+      return st.qid === s.qid && st.phase === "answering" && st.answeringTeam && st.answeringTeam !== me;
+    };
+    let hasil = "gagal";
+    while (true) {
+      try {
+        await set(ref(db, `rooms/${code}/buzz/${s.qid}/${s.buzzKey}`), { team: me, ts: serverTimestamp() });
+        hasil = "menang"; navigator.vibrate?.([80, 40, 80]); break;
+      } catch (ex) {
+        if (ditolakKarenaKalah()) { hasil = "kalah"; break; }
+        const st = room.state || {};
+        if (st.qid !== s.qid || st.buzzKey !== s.buzzKey || Date.now() - mulai > 2500) break;
+        await new Promise((r) => setTimeout(r, 100));
+        if (ditolakKarenaKalah()) { hasil = "kalah"; break; }
+      }
     }
+    if (hasil === "gagal") gagalBuzz++; else gagalBuzz = 0;
+    buzzResult[key] = hasil;
     renderSig = ""; render();
   }
 });

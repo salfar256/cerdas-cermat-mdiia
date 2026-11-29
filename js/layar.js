@@ -1,7 +1,7 @@
 import {
   daftar, ensureAnon, watchPublicRoom, pesanGagal, SESI_NAMA, SESI_PENDEK, OPTIONS, esc, teamList, sortedTeams, peringkat, secondsLeft,
   isPaused, efektif, serverNow, mediaJenis, mediaUrl, teks, getParam, preloadSounds, unlockSounds, playSound, fmtScore, settingsOf
-} from "./common.js?v=20261129152543";
+} from "./common.js?v=20261129154001";
 
 const $ = (id) => document.getElementById(id);
 let room = null, lastSfx = undefined, renderSig = "", unwatch = null;
