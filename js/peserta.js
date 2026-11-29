@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore
-} from "./common.js?v=20261129154001";
+} from "./common.js?v=20261129154623";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -103,8 +103,10 @@ function mulaiPantau() {
     if (s.val() !== true || !me) return;
     const r = ref(db, `rooms/${code}/status/${me}`);
     onDisconnect(r).update({ online: false });
-    update(r, { online: true, ready: true }).catch(() => {});
+    // halaman terbuka & terlihat (termasuk setelah refresh / tersambung lagi): hapus status "keluar"
+    update(r, { online: true, ready: true, ...(document.hidden ? {} : { away: false }) }).catch(() => {});
   });
+  if (!document.hidden) update(statusRef(), { ready: true, away: false }).catch(() => {});
 }
 function statusRef() { return ref(db, `rooms/${code}/status/${me}`); }
 function pergi() {
