@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam
-} from "./common.js?v=20261129182128";
+} from "./common.js?v=20261129183501";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null;
@@ -11,6 +11,9 @@ let buzzResult = {};       // `${qid}|${buzzKey}` -> 'tercatat' | 'gagal'
 let gagalBuzz = 0;          // berapa kali berturut-turut tekanan ditolak
 const bukaLokal = {};       // `${qid}|${buzzKey}` -> performance.now() saat tombol menyala di HP ini
 const reaksiSaya = {};      // `${qid}|${buzzKey}` -> waktu reaksi (ms)
+const jedaLokal = {};       // kunci stopwatch -> total ms selama waktu dijeda (tidak dihitung)
+let _tickTerakhir = performance.now();
+const tampilLokal = {};     // qid -> performance.now() saat soal & pilihan jawaban tampil di HP ini (sesi 2)
 const fmtDtk = (ms) => (ms / 1000).toFixed(2).replace(".", ",") + " dtk";
 let renderSig = "";
 
@@ -232,6 +235,7 @@ function render() {
     else if (s.turnTeam === me) h = sudah ? soalBox + msg("📨", `Jawaban terkirim: ${teks(sudah)}`, "Menunggu hasil...") : soalBox + opsi(true);
     else h = msg("👀", `Giliran ${nm(s.turnTeam)}`, isian ? "Simak jawaban kelompok yang mendapat giliran" : "Pilihan jawaban hanya bisa dipilih kelompok yang mendapat giliran") + soalBox + opsi(false);
   } else if (s.phase === "open" && s.session === 2) {
+    if (!sudah && tampilLokal[qid] == null) tampilLokal[qid] = performance.now();   // stopwatch kecepatan menjawab mulai
     h = soalBox + (sudah ? (sudah === "(lisan)" ? msg("✋", "Urutan Anda tercatat", "Ucapkan jawaban saat dipanggil juri") : msg("📨", `Jawaban terkirim: ${teks(sudah)}`, "Menunggu kelompok lain...")) : opsi(true));
   } else if (s.phase === "ready") {
     h = soalBox + opsi(false, true) + `<button class="buzz-btn" disabled>TUNGGU</button>` +
@@ -275,6 +279,24 @@ function render() {
   tick();
 }
 
+// Kirim jawaban. Sesi 2 menyertakan "waktu" = lama menjawab diukur stopwatch HP sendiri sejak soal
+// tampil di HP ini, sehingga peringkat tidak dipengaruhi jam HP yang meleset atau sinyal yang lambat.
+// Bila ditolak karena jam HP sedikit lebih cepat dari server, dikirim ulang sebentar.
+async function kirimJawaban(qid, isi) {
+  const st0 = room.state || {};
+  const data = { ...isi, ts: serverTimestamp() };
+  if (st0.session === 2 && tampilLokal[qid] != null) data.waktu = Math.max(0, Math.round(performance.now() - tampilLokal[qid] - (jedaLokal[qid] || 0)));
+  const mulai = Date.now();
+  while (true) {
+    try { await set(ref(db, `rooms/${code}/answers/${qid}/${me}`), data); return true; }
+    catch (ex) {
+      const st = room.state || {};
+      if (st.qid !== qid || !["countdown", "open", "answering"].includes(st.phase) || st.paused || Date.now() - mulai > 3000) return false;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+}
+
 $("body").addEventListener("submit", async (e) => {
   if (e.target.id !== "fIsian") return;
   e.preventDefault();
@@ -282,12 +304,8 @@ $("body").addEventListener("submit", async (e) => {
   if (!text) { $("isianTxt").focus(); return; }
   const qid = room.state?.qid;
   e.target.querySelectorAll("input,button").forEach((x) => x.disabled = true);
-  try {
-    await set(ref(db, `rooms/${code}/answers/${qid}/${me}`), { text, ts: serverTimestamp() });
-    myAns[qid] = text; navigator.vibrate?.(60);
-  } catch (ex) {
-    alert("Jawaban tidak diterima (waktu habis, waktu sedang dijeda, atau bukan giliran).");
-  }
+  if (await kirimJawaban(qid, { text })) { myAns[qid] = text; navigator.vibrate?.(60); }
+  else alert("Jawaban tidak diterima (waktu habis, waktu sedang dijeda, atau bukan giliran).");
   renderSig = ""; render();
 });
 
@@ -303,22 +321,16 @@ $("body").addEventListener("click", async (e) => {
   }
   if (btn.id === "jawabLisan") {
     btn.disabled = true;
-    try {
-      await set(ref(db, `rooms/${code}/answers/${s.qid}/${me}`), { text: "(lisan)", ts: serverTimestamp() });
-      myAns[s.qid] = "(lisan)"; navigator.vibrate?.([80, 40, 80]);
-    } catch (ex) { alert("Tidak tercatat (waktu habis)."); }
+    if (await kirimJawaban(s.qid, { text: "(lisan)" })) { myAns[s.qid] = "(lisan)"; navigator.vibrate?.([80, 40, 80]); }
+    else alert("Tidak tercatat (waktu habis).");
     renderSig = ""; render(); return;
   }
   if (btn.dataset.o) {
     const choice = btn.dataset.o, qid = s.qid;
     document.querySelectorAll(".hp-opsi button").forEach((b) => b.disabled = true);
     btn.classList.add("dipilih");
-    try {
-      await set(ref(db, `rooms/${code}/answers/${qid}/${me}`), { choice, ts: serverTimestamp() });
-      myAns[qid] = choice; navigator.vibrate?.(60);
-    } catch (ex) {
-      alert("Jawaban tidak diterima (waktu habis, waktu sedang dijeda, atau bukan giliran).");
-    }
+    if (await kirimJawaban(qid, { choice })) { myAns[qid] = choice; navigator.vibrate?.(60); }
+    else alert("Jawaban tidak diterima (waktu habis, waktu sedang dijeda, atau bukan giliran).");
     renderSig = ""; render();
   }
   if (btn.id === "buzz") tekanBuzz(btn);
@@ -337,7 +349,7 @@ async function tekanBuzz(btn) {
   if (buzzResult[kunci] === "mengirim" || buzzResult[kunci] === "tercatat") return;
   const key = kunci, mulai = Date.now();
   // waktu reaksi diukur SEKALI saat jari menekan; dikirim ulang pun angkanya tetap sama
-  const reaksi = reaksiSaya[key] ?? Math.max(0, Math.round(performance.now() - (bukaLokal[key] ?? performance.now())));
+  const reaksi = reaksiSaya[key] ?? Math.max(0, Math.round(performance.now() - (bukaLokal[key] ?? performance.now()) - (jedaLokal[key] || 0)));
   reaksiSaya[key] = reaksi;
   btn.disabled = true; btn.innerHTML = "…"; buzzResult[key] = "mengirim";
   navigator.vibrate?.(60);
@@ -362,6 +374,11 @@ let faseTampil = null;
 function tick() {
   if (!room?.state) return;
   const s = efektif(room.state, settingsOf(room));
+  const kini = performance.now(), dt = kini - _tickTerakhir; _tickTerakhir = kini;
+  if (isPaused(s) && s.qid) {   // stopwatch berhenti selama waktu dijeda
+    if (s.phase === "open") jedaLokal[s.qid] = (jedaLokal[s.qid] || 0) + dt;
+    if (s.phase === "buzz") { const k = `${s.qid}|${s.buzzKey}`; jedaLokal[k] = (jedaLokal[k] || 0) + dt; }
+  }
   if (me && s.phase !== faseTampil) { renderSig = ""; render(); }   // buka soal/buzzer tepat waktu
   const aktif = ["open", "ready", "buzz", "answering"].includes(s.phase);
   if (s.phase === "countdown" && $("hpHitung")) $("hpHitung").textContent = isPaused(s) ? "⏸" : Math.max(1, Math.ceil(secondsLeft(s)));

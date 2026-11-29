@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129182128";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129182128";
+} from "./common.js?v=20261129183501";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261129183501";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -605,6 +605,13 @@ async function finalizeS1(verdict) {
   await update(R(), upd);
 }
 
+// Sesi 2: urutan = lama menjawab menurut stopwatch HP masing-masing (sejak soal tampil di HP itu).
+// Jawaban dari versi lama tanpa "waktu" memakai selisih waktu server sejak soal dibuka.
+function urutJawabS2(ans, s) {
+  return Object.entries(ans || {}).map(([t, a]) => ({ t, ...a, durasi: typeof a.waktu === "number" ? a.waktu : Math.max(0, a.ts - (s.openedAt || a.ts)) }))
+    .sort((x, y) => x.durasi - y.durasi || x.ts - y.ts);
+}
+
 function s2Table(st) {
   const arr = String(st.s2Points).split(/[,;]/).map(Number).filter((n) => !isNaN(n));
   return arr.length ? arr : [100, 80, 60, 40];
@@ -614,7 +621,7 @@ async function finalizeS2(judged) {
   const s = S(), st = settingsOf(room), key = keyOf(s.qid);
   const ans = room.answers?.[s.qid] || {};
   const table = s2Table(st);
-  const list = Object.entries(ans).map(([t, a]) => ({ t, ...a })).sort((x, y) => x.ts - y.ts);
+  const list = urutJawabS2(ans, s);
   const results = {};
   let rank = 0;
   const upd = {};
@@ -623,7 +630,7 @@ async function finalizeS2(judged) {
     const correct = judged ? judged[a.t] === true : a.choice === key;
     let pts = 0, r = null;
     if (correct) { pts = table[rank] ?? table[table.length - 1]; rank++; r = rank; }
-    results[a.t] = { choice: ansStr(a), correct, points: pts, rank: r, ms: Math.max(0, a.ts - (s.openedAt || a.ts)) };
+    results[a.t] = { choice: ansStr(a), correct, points: pts, rank: r, ms: a.durasi };
     if (pts) { upd[`teams/${a.t}/score`] = increment(pts); upd[`teams/${a.t}/per/s${S().session || 1}`] = increment(pts); }
     ringkas.push(`${room.teams[a.t]?.name}: ${ansStr(a)}${correct ? " +" + pts : " ✗"}`);
   });
@@ -847,9 +854,9 @@ function renderJuri(c, s, ans) {
       <div class="juri-jawab">${jawabTeks(a)}</div>${tombol}</div>`;
   } else if (s.session === 2 && ["open", "judging"].includes(s.phase)) {
     const j = room.judge?.[c.qid] || {};
-    const list = Object.entries(ans).map(([t, a]) => ({ t, ...a })).sort((x, y) => x.ts - y.ts);
+    const list = urutJawabS2(ans, s);
     el.innerHTML = `<div class="juri-box"><div class="small muted">Penilaian juri · urutan sesuai waktu ${lisan ? "menekan tombol — panggil kelompok sesuai urutan ini" : "masuk"}${s.phase === "open" ? " (masih bisa bertambah)" : ""}</div>
-      <table><tbody>${list.map((a, i) => `<tr><td>${i + 1}. ${nm(a.t)}</td><td><b>${jawabTeks(a)}</b><div class="small muted">${((a.ts - (s.openedAt || a.ts)) / 1000).toFixed(2)} dtk</div></td>
+      <table><tbody>${list.map((a, i) => `<tr><td>${i + 1}. ${nm(a.t)}</td><td><b>${jawabTeks(a)}</b><div class="small muted">${(a.durasi / 1000).toFixed(2)} dtk</div></td>
         <td style="white-space:nowrap"><button class="btn kecil ${j[a.t] === true ? "" : "abu"}" data-j="${a.t}|1">✔ Benar</button>
         <button class="btn kecil ${j[a.t] === false ? "merah" : "abu"}" data-j="${a.t}|0">✘ Salah</button></td></tr>`).join("") || `<tr><td class="muted">Belum ada jawaban masuk.</td></tr>`}</tbody></table>
       <button class="btn emas besar" data-umumkan="1" style="margin-top:.6rem" ${s.phase === "judging" ? "" : "disabled"}>📢 Umumkan hasil</button></div>`;
