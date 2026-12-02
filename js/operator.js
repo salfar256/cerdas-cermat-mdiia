@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, APP_VERSI, pantauVersi, tahanJamSaat, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261129213035";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261129213035";
+} from "./common.js?v=20261202013316";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261202013316";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};

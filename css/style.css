@@ -167,7 +167,10 @@ th { font-size: .8rem; text-transform: uppercase; color: var(--abu); letter-spac
   transition: transform .05s, box-shadow .05s; user-select: none; touch-action: manipulation;
 }
 .buzz-btn:active { transform: translateY(7px); box-shadow: 0 2px 0 #7a0c18, 0 6px 12px rgba(0,0,0,.25); }
-.buzz-btn:disabled { filter: grayscale(1); opacity: .5; cursor: not-allowed; }
+.buzz-btn:disabled, .buzz-btn.tunggu { filter: grayscale(1); opacity: .5; cursor: not-allowed; }
+.buzz-btn.tunggu:active { transform: none; box-shadow: 0 9px 0 #7a0c18, 0 12px 22px rgba(0,0,0,.25); }
+.kbd { display: inline-block; border: 1px solid #b9c4be; border-bottom-width: 3px; border-radius: 6px; padding: 0 .45rem; font-weight: 800; font-size: .85em; background: #fff; color: #333; }
+.fokus-banner { background: #fff3cd; color: #7a5a00; border: 2px solid #e0b400; border-radius: 12px; padding: .7rem 1rem; font-weight: 800; text-align: center; margin: .6rem 0; animation: kedip 1s ease-in-out infinite; }
 .team-pick { display: grid; gap: .7rem; }
 .team-pick button { padding: 1rem; border-radius: 14px; border: 0; color: #fff; font-weight: 800; font-size: 1.15rem; cursor: pointer; }
 .team-pick button:disabled { opacity: .35; }

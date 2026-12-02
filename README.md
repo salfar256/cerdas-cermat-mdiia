@@ -77,6 +77,7 @@ Repositori → **Settings → Pages** → *Source: Deploy from a branch* → Bra
 2. Proyektor: klik **Buka layar proyektor** → tekan *Mulai tampilan* (wajib diklik agar suara aktif) → F11.
 3. HP kelompok: buka link peserta (atau `peserta.html` lalu ketik kode) → pilih nama kelompok.
 4. Pilih sesi → pilih soal → **Tampilkan soal**. Penilaian berjalan otomatis.
+   - Sesi 3 (rebutan) di **laptop**: peserta cukup menekan **SPASI** untuk ANGKAT TANGAN (atau klik tombolnya). Menekan saat masih TUNGGU membuat tombol terkunci 0,5 detik, dan SPASI yang ditahan sejak sebelum buzzer menyala tidak dihitung. Tombol buzzer USB yang terbaca sebagai SPASI juga bisa dipakai.
 5. Selesai: **Tampilkan juara**.
 
 Tips: pakai satu WiFi yang sama untuk semua HP agar adu cepat lebih adil. Jika HP kelompok mati/ganti, tekan **Lepas HP** di operator lalu masuk ulang.

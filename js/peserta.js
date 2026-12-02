@@ -1,7 +1,7 @@
 import {
   daftar, db, ref, onValue, set, update, serverTimestamp, increment, onDisconnect, ensureAnon, watchPublicRoom, pesanGagal,
   SESI_NAMA, OPTIONS, isPaused, efektif, serverNow, settingsOf, tanpaBatas, mediaJenis, mediaUrl, esc, teks, teamList, sortedTeams, peringkat, secondsLeft, getParam, fmtScore, infoJam, APP_VERSI, pantauVersi, FASE_AKTIF, tahanJamSaat, pantauDetak
-} from "./common.js?v=20261129213035";
+} from "./common.js?v=20261202013316";
 
 const $ = (id) => document.getElementById(id);
 let code = null, uid = null, room = null, me = null, unwatch = null, stopDetak = null;
@@ -17,6 +17,10 @@ let _tickTerakhir = performance.now();
 // setelah "Reset lomba" soal yang sama bisa tampil lagi dan tidak boleh mewarisi catatan lama.
 const kunciTayang = (s) => (s && (s.runId || s.qid)) || "";
 const tampilLokal = {};     // qid -> performance.now() saat soal & pilihan jawaban tampil di HP ini (sesi 2)
+// Laptop (mouse/touchpad): tombol SPASI dipakai sebagai buzzer.
+const LAPTOP = matchMedia("(hover: hover) and (pointer: fine)").matches;
+const KUNCI_DINI = 500;     // ms: menekan saat masih TUNGGU -> tombol dikunci sebentar
+let kunciSampai = 0, _kunciTimer = null;
 const fmtDtk = (ms) => (ms / 1000).toFixed(2).replace(".", ",") + " dtk";
 let renderSig = "";
 
@@ -103,6 +107,8 @@ function renderSiap() {
   $("siapHead").style.background = t.color;
 }
 $("btnSiap").onclick = async () => {
+  // laptop: layar penuh agar tidak ada yang tidak sengaja berpindah tab (Esc untuk keluar)
+  if (LAPTOP && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
   $("btnSiap").disabled = true;
   try {
     await update(ref(db, `rooms/${code}/status/${me}`), { ready: true, readyAt: serverTimestamp(), away: false, online: true, versi: APP_VERSI });
@@ -188,7 +194,7 @@ function renderInti() {
   const qid = s.qid, tk = kunciTayang(s);
   const sudah = qid && myAns[tk];
   const bkey = `${tk}|${s.buzzKey}`;
-  const sig = JSON.stringify([room.amplop?.list, room.amplop?.urutan, s.chooser, isPaused(s), s.phase, s.session, qid, c?.qid, s.phase === "buzz" ? "" : s.msg, s.turnTeam, s.answeringTeam, s.buzzKey, s.locked?.[me], sudah, buzzResult[bkey], s.reaksi, room.reveal?.key, ranks.map((x) => x.score)]);
+  const sig = JSON.stringify([room.amplop?.list, room.amplop?.urutan, s.chooser, isPaused(s), s.phase, s.session, qid, c?.qid, s.phase === "buzz" ? "" : s.msg, s.turnTeam, s.answeringTeam, s.buzzKey, s.locked?.[me], sudah, buzzResult[bkey], performance.now() < kunciSampai, LAPTOP && !document.hasFocus(), s.reaksi, room.reveal?.key, ranks.map((x) => x.score)]);
   if (sig === renderSig) return;
   renderSig = sig;
 
@@ -249,8 +255,10 @@ function renderInti() {
     h = soalBox + (sudah ? (sudah === "(lisan)" ? msg("✋", "Urutan Anda tercatat", "Ucapkan jawaban saat dipanggil juri") : msg("📨", `Jawaban terkirim: ${teks(sudah)}`, "Menunggu kelompok lain...")) : opsi(true));
   } else if (s.phase === "ready") {
     if (!buzzResult[bkey]) delete bukaLokal[bkey];   // stopwatch reaksi baru mulai saat tombol benar-benar menyala
-    h = soalBox + opsi(false, true) + `<button class="buzz-btn" disabled>TUNGGU</button>` +
-      (s.locked?.[me] ? msg("🔒", "Kelompok Anda sudah menjawab salah") : `<div class="center muted">Buzzer segera dibuka...</div>`);
+    h = soalBox + opsi(false, true) + `<button class="buzz-btn tunggu" id="buzzTunggu" aria-disabled="true">TUNGGU</button>` +
+      (s.locked?.[me] ? msg("🔒", "Kelompok Anda sudah menjawab salah")
+        : performance.now() < kunciSampai ? pesanDini()
+        : `<div class="center muted">Buzzer segera dibuka...${LAPTOP ? `<div class="small">Siapkan jari di tombol <span class="kbd">SPASI</span></div>` : ""}</div>`) + pesanFokus();
   } else if (s.phase === "buzz") {
     const lk = s.locked?.[me];
     const tercatat = buzzResult[bkey] === "tercatat" || buzzResult[bkey] === "mengirim", gagal = buzzResult[bkey] === "gagal";
@@ -259,7 +267,9 @@ function renderInti() {
       (lk ? msg("🔒", "Kelompok Anda sudah menjawab salah")
         : buzzResult[bkey] === "tercatat" ? `<div class="center" style="font-weight:700">⏱ Tekanan tercatat · reaksi ${fmtDtk(reaksiSaya[bkey])}<div class="small muted" style="font-weight:500">Menunggu hasil adu cepat...</div></div>`
         : buzzResult[bkey] === "mengirim" ? `<div class="center muted">Mengirim tekanan...</div>`
-        : gagal ? `<div class="center" style="color:var(--merah);font-weight:700">Tekanan belum tercatat — tekan lagi!${gagalBuzz >= 2 ? `<div class="small" style="font-weight:500">Jika terus terjadi: minta operator Publish ulang Rules database, dan periksa koneksi.</div>` : ""}</div>` : "");
+        : gagal ? `<div class="center" style="color:var(--merah);font-weight:700">Tekanan belum tercatat — tekan lagi!${gagalBuzz >= 2 ? `<div class="small" style="font-weight:500">Jika terus terjadi: minta operator Publish ulang Rules database, dan periksa koneksi.</div>` : ""}</div>`
+        : performance.now() < kunciSampai ? pesanDini()
+        : LAPTOP ? `<div class="center muted">Tekan <span class="kbd">SPASI</span> atau klik tombol</div>` : "") + (lk || tercatat ? "" : pesanFokus());
   } else if (s.phase === "answering") {
     if (s.answeringTeam === me && lisan) h = msg("🙋", "Anda tercepat!", "Ucapkan jawaban Anda kepada juri sekarang") + soalBox;
     else if (s.answeringTeam === me) h = msg("🙋", isian ? "Anda tercepat! Jawab:" : "Anda tercepat! Pilih jawaban:", isian ? "Ketik jawaban, atau jawab lisan kepada juri" : "") + soalBox + (sudah ? msg("📨", `Jawaban terkirim: ${teks(sudah)}`) : opsi(true));
@@ -354,17 +364,65 @@ $("body").addEventListener("click", async (e) => {
 // Buzzer bereaksi saat jari MENYENTUH layar (pointerdown), bukan saat jari diangkat (click):
 // lebih cepat, dan tidak hilang walau tampilan sempat diperbarui di tengah ketukan.
 $("body").addEventListener("pointerdown", (e) => {
+  if (e.target.closest("#buzzTunggu")) { e.preventDefault(); tekanDini(); return; }
   const btn = e.target.closest("#buzz");
-  if (btn && !btn.disabled) { e.preventDefault(); tekanBuzz(btn); }
+  if (btn && !btn.disabled) { e.preventDefault(); tekanBuzz(btn, e.timeStamp); }
 });
-async function tekanBuzz(btn) {
+
+// Laptop: tombol SPASI = ANGKAT TANGAN (sesi 3).
+// - Hanya tekanan baru yang dihitung: tombol yang ditahan sejak sebelum buzzer menyala
+//   (dan ulang-otomatis keyboard) diabaikan, jadi peserta harus melepas lalu menekan lagi.
+// - Menekan saat masih TUNGGU = tombol dikunci sebentar (KUNCI_DINI), agar tidak ada yang
+//   menang dengan menekan berulang-ulang sebelum buzzer menyala.
+// - Spasi tidak pernah "mengklik" tombol lain yang sedang terfokus (amplop, opsi, dsb.).
+const bukanKetik = (t) => !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable));
+const spasi = (e) => e.code === "Space" || e.key === " ";
+window.addEventListener("keydown", (e) => {
+  if (!spasi(e) || !bukanKetik(e.target) || !me || !room?.state) return;
+  e.preventDefault();
+  if (e.repeat || !$("modalPergi").classList.contains("hidden")) return;
+  const s = efektif(room.state, settingsOf(room));
+  if (s.session !== 3 && !["ready", "buzz"].includes(s.phase)) return;
+  if (s.phase === "ready" || s.phase === "countdown") { tekanDini(); return; }
+  if (s.phase !== "buzz" || isPaused(s)) return;
+  const btn = $("buzz");
+  if (!btn) { tekanDini(); return; }   // tombol belum sempat menyala di layar ini: masih terhitung terlalu cepat
+  if (!btn.disabled) tekanBuzz(btn, e.timeStamp);
+}, true);
+window.addEventListener("keyup", (e) => { if (spasi(e) && bukanKetik(e.target)) e.preventDefault(); }, true);
+
+function tekanDini() {
+  const s = efektif(room?.state || {}, settingsOf(room || {}));
+  if (s.locked?.[me] || isPaused(s)) return;
+  kunciSampai = performance.now() + KUNCI_DINI;
+  clearTimeout(_kunciTimer);
+  _kunciTimer = setTimeout(() => { renderSig = ""; render(); }, KUNCI_DINI + 20);
+  renderSig = ""; render();
+}
+function pesanDini() {
+  return `<div class="center" style="color:var(--merah);font-weight:700">Terlalu cepat! Tunggu tombol menyala<div class="small" style="font-weight:500">Tombol dikunci ${(KUNCI_DINI / 1000).toString().replace(".", ",")} detik</div></div>`;
+}
+// Di laptop, tombol keyboard hanya terbaca jika jendela/tab lomba sedang aktif
+function pesanFokus() {
+  return LAPTOP && !document.hasFocus() ? `<div class="fokus-banner">🖱️ Klik di layar ini dulu agar tombol SPASI aktif</div>` : "";
+}
+window.addEventListener("focus", () => { renderSig = ""; render(); });
+window.addEventListener("blur", () => { renderSig = ""; render(); });
+// Waktu kejadian (event.timeStamp) memakai jam yang sama dengan performance.now(); jika peramban
+// memberi nilai aneh, pakai waktu saat ini.
+const waktuTekan = (t) => (typeof t === "number" && t > 0 && t <= performance.now() + 5 ? t : performance.now());
+
+async function tekanBuzz(btn, tEvent) {
   const s = efektif(room.state || {}, settingsOf(room));
   if (s.phase !== "buzz" || s.locked?.[me]) return;
   const kunci = `${kunciTayang(s)}|${s.buzzKey}`;
   if (buzzResult[kunci] === "mengirim" || buzzResult[kunci] === "tercatat") return;
+  const t = waktuTekan(tEvent);
+  if (t < kunciSampai) return;                                    // masih terkunci karena menekan terlalu cepat
+  if (bukaLokal[kunci] == null || t < bukaLokal[kunci]) { tekanDini(); return; }   // ditekan sebelum tombol menyala di layar ini
   const key = kunci, mulai = Date.now();
-  // waktu reaksi diukur SEKALI saat jari menekan; dikirim ulang pun angkanya tetap sama
-  const reaksi = reaksiSaya[key] ?? Math.max(0, Math.round(performance.now() - (bukaLokal[key] ?? performance.now()) - (jedaLokal[key] || 0)));
+  // waktu reaksi diukur SEKALI saat jari/tombol menekan (waktu kejadian aslinya); dikirim ulang pun angkanya tetap sama
+  const reaksi = reaksiSaya[key] ?? Math.max(0, Math.round(t - bukaLokal[key] - (jedaLokal[key] || 0)));
   reaksiSaya[key] = reaksi;
   btn.disabled = true; btn.innerHTML = "…"; buzzResult[key] = "mengirim";
   navigator.vibrate?.(60);
