@@ -2,8 +2,8 @@ import {
   daftar, auth, db, ref, onValue, get, set, update, remove, push, serverTimestamp, increment, signOut, onDisconnect, runTransaction,
   serverNow, SESI_NAMA, SESI_PENDEK, TEAM_COLORS, TEAM_IDS, OPTIONS, DEFAULT_SETTINGS,
   settingsOf, buzzMs, tanpaBatas, WAKTU_MIN, APP_VERSI, pantauVersi, tahanJamSaat, esc, teks, mediaJenis, mediaUrl, teamList, secondsLeft, preloadSounds, unlockSounds, playSound, fmtScore
-} from "./common.js?v=20261218132503";
-import { requireAdmin, toast } from "./admin-auth.js?v=20261218132503";
+} from "./common.js?v=20261218132622";
+import { requireAdmin, toast } from "./admin-auth.js?v=20261218132622";
 
 const $ = (id) => document.getElementById(id);
 let bank = {};
@@ -263,7 +263,7 @@ function bagiAmplop(n, per) {
 }
 
 async function siapkanAmplop() {
-  const teams = teamList(room), n = teams.length, per = settingsOf(room).s1PerTeam || 5;
+  const teams = teamList(room), n = teams.length, per = settingsOf(room).s1PerTeam || 10;
   const tersedia = poolSoal(1).filter((q) => !q.used).length;
   if (room.amplop && !confirm("Undi ulang? Semua pilihan amplop sebelumnya dihapus.")) return;
   if (tersedia < n * per && !confirm(`Soal sesi 1 yang tersedia ${tersedia}, sedangkan ${n} amplop × ${per} soal butuh ${n * per}. Sebagian amplop akan berisi lebih sedikit soal. Lanjutkan?`)) return;

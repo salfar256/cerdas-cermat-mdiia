@@ -6,7 +6,7 @@ import {
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261218132503";
+import { firebaseConfig } from "./firebase-config.js?v=20261218132622";
 
 export const CONFIG_OK = !String(firebaseConfig.apiKey || "").startsWith("ISI");
 if (!CONFIG_OK) {
@@ -60,7 +60,7 @@ export function pantauDetak(code, onUlang) {
 // GitHub Pages menyimpan cache halaman ±10 menit, sehingga sebagian HP bisa masih memakai versi lama
 // setelah pembaruan. Setiap halaman memeriksa versi.json; bila ada versi baru, halaman dimuat ulang
 // (peserta & layar otomatis saat tidak sedang ada soal, operator lewat tombol).
-export const APP_VERSI = "20261218132503";
+export const APP_VERSI = "20261218132622";
 export async function versiTerbaru() {
   try {
     const r = await fetch(new URL("../versi.json", import.meta.url).href + "?t=" + Date.now(), { cache: "no-store" });
@@ -195,7 +195,7 @@ export const OPTIONS = ["A", "B", "C", "D"];
 export const DEFAULT_SETTINGS = {
   s1Correct: 100,          // sesi 1 benar
   s1Time: 30,              // detik
-  s1PerTeam: 5,            // sesi 1: jumlah soal di setiap amplop
+  s1PerTeam: 10,           // sesi 1: jumlah soal di setiap amplop
   s2Points: "100,80,60,40",// sesi 2: benar ke-1, ke-2, ke-3, ke-4
   s2Time: 20,
   s3Correct: 100,          // sesi 3 benar

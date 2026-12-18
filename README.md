@@ -18,7 +18,7 @@ Alamat setelah aktif: **https://salfar256.github.io/cerdas-cermat-mdiia/**
 
 ## Aturan permainan (bawaan, bisa diubah di operator)
 
-- **Sesi 1 – Pilih Amplop:** aplikasi menyiapkan amplop sebanyak jumlah kelompok (1 amplop per kelompok) (bawaan 5 soal per amplop) dan mengundi urutan memilih. Kelompok memilih nomor amplop dari HP (atau dipilihkan operator), lalu menjawab semua soal di amplopnya. Benar **+100**, salah/tidak menjawab: soal hangus (0). Waktu 30 detik.
+- **Sesi 1 – Pilih Amplop:** aplikasi menyiapkan amplop sebanyak jumlah kelompok (1 amplop per kelompok) (bawaan 10 soal per amplop) dan mengundi urutan memilih. Kelompok memilih nomor amplop dari HP (atau dipilihkan operator), lalu menjawab semua soal di amplopnya. Benar **+100**, salah/tidak menjawab: soal hangus (0). Waktu 30 detik.
   Isi amplop dibagi otomatis dengan komposisi tipe soal yang sama di setiap amplop; atau isi kolom **amplop** di bank soal untuk menyusun sendiri.
 - **Sesi 2 – Adu Cepat:** semua kelompok menjawab. Hanya jawaban benar yang diurutkan berdasarkan kecepatan menjawab: **+100 / +80 / +60 / +40**. Salah = 0. Waktu 20 detik.
   - **Urutan = lama menjawab menurut stopwatch HP masing-masing**, dihitung sejak soal & pilihan tampil di HP itu sampai jawaban dikirim (waktu dijeda tidak dihitung). Jam HP yang meleset atau sinyal lambat tidak memengaruhi peringkat. Waktu tiap kelompok tampil di tabel hasil.
